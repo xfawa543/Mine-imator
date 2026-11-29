@@ -303,8 +303,6 @@ namespace CppProject
 
 	// ==== S4 texture upload helpers (shared by auto_tex + reg_shape) ====
 	static std::set<uint64_t> s_uploadedTex;
-	// S56q: per-page last (re-)upload tick for the lazy-page re-capture.
-	static std::unordered_map<uint64_t, uint64_t> s_pageUpLast;
 
 	static bool XrUploadQImage(const QImage& img, uint64_t key)
 	{
@@ -527,16 +525,6 @@ namespace CppProject
 	// bypassing TexturePageLocation::Find (its idMap can go stale).
 	RealType lib_xr_bridge_reg_shape(RealType shapeId, RealType spriteId)
 	{
-		return lib_xr_bridge_reg_shape_frame(shapeId, spriteId, 0);
-	}
-
-	// S56o: frame-aware registration. ITEMSHEET sprites (the pupil sheet!)
-	// carry one design per frame: the item's SLOT selects the frame, and the
-	// rect must be THAT frame's cell. frames[0] registered cell 0 for every
-	// slot, so the Pupils Right/Left items showed cell 0's content (the dark
-	// stripe over the eyes) instead of their own pupil design.
-	RealType lib_xr_bridge_reg_shape_frame(RealType shapeId, RealType spriteId, RealType frameIdx)
-	{
 		if (!s_texUp || !s_regTex)
 			return 0;
 		const IntType sid = (IntType)spriteId;
@@ -545,30 +533,15 @@ namespace CppProject
 		Sprite* spr = FindSprite(sid);
 		if (!spr || spr->frames.isEmpty())
 			return 0;
-		int fi = (int)frameIdx;
-		if (fi < 0)
-			fi = 0;
-		if (fi >= spr->frames.size())
-			fi = (int)spr->frames.size() - 1;
-		Sprite::Frame* fr = spr->frames[fi];
+		Sprite::Frame* fr = spr->frames[0];
 		uint64_t key = 0;
 		double ux = 0, uy = 0, uw = 1, uh = 1;
 		if (fr->pageLoc && fr->pageLoc->page)
 		{
 			key = (uint64_t)(size_t)fr->pageLoc->page;
-			// S56q: MI composes/paints texture pages LAZILY. The once-only
-			// s_uploadedTex gate captured the page's first BLANK/pre-paint
-			// state and kept it forever: the Pupils itemsheet page stayed a
-			// solid white canvas (white pupil quad over the white eyeball =
-			// invisible pupil) and pre-skin model sheets stayed dark (the
-			// dark eyelid bars over the eyes). Re-capture every page at
-			// most once per 250ms - the dll's S42 content-hash dedup makes
-			// unchanged re-uploads nearly free.
-			const uint64_t nowMs = (uint64_t)GetTickCount();
-			auto pu = s_pageUpLast.find(key);
-			if (pu == s_pageUpLast.end() || nowMs - pu->second >= 250)
+			if (!s_uploadedTex.count(key))
 			{
-				s_pageUpLast[key] = nowMs;
+				s_uploadedTex.insert(key);
 				XrUploadQImage(fr->pageLoc->page->image, key);
 			}
 			// S4b: vbuffer UVs are sprite-relative 0-1; pass the sprite's
@@ -610,77 +583,6 @@ namespace CppProject
 		}
 		if (s_regTex2)
 			s_regTex2((uint64_t)(IntType)shapeId, key, ux, uy, uw, uh);
-		else
-			s_regTex((uint64_t)(IntType)shapeId, key);
-		return 1;
-	}
-
-	// S56w: register an item sheet DIRECTLY FROM ITS PNG FILE. The
-	// texture_create sheet "texture" is a sprite_add sprite living on a GM
-	// texture page whose CPU mirror is blank in the XGraphics integration
-	// (sprite_add uploads GPU-side only), so every route tried so far -
-	// the page mirror upload, the texture path (no mirror at all) and
-	// drawing the sprite into a surface during the takeover (routed to the
-	// white-mirror GL) - produced a white sheet and the Pupils rendered as
-	// a white quad over the white eyeball. QImage reads the source PNG
-	// with real alpha and uploads it under the shape key with an identity
-	// rect (the item vbuffer UVs are sprite-relative 0-1). Cached per path
-	// - the decode runs once, the registration re-runs per frame.
-	RealType lib_xr_bridge_reg_png(RealType shapeId, StringType path, RealType ux, RealType uy, RealType uw, RealType uh)
-	{
-		if (!s_texUp || !s_regTex)
-			return 0;
-		static std::unordered_map<std::string, uint64_t> s_pngKeys;
-		const QString qpath = (QString)path;
-		// S57: cell-crop mode. The item vbuffer UVs are SHEET-relative and
-		// rebuilt per slot (measured rawUV = slot/16), so the design cell is
-		// cropped out of the sheet and the registered rect is the INVERSE
-		// map: baked = -col + raw*gwid lands exactly in [0,1] over the cell.
-		// Call signature in this mode: ux=-col, uy=-row, uw=columns, uh=rows.
-		const bool cellCrop = (uw > 1.001 || uh > 1.001);
-		const int col = (int)(-ux);
-		const int row = (int)(-uy);
-		const std::string pstd = qpath.toStdString() + (cellCrop
-			? "#" + std::to_string(col) + "_" + std::to_string(row)
-			: "");
-		const std::string cacheKey = pstd;
-		uint64_t key = 0;
-		auto it = s_pngKeys.find(cacheKey);
-		if (it != s_pngKeys.end())
-		{
-			key = it->second;
-		}
-		else
-		{
-			QImage img(qpath);
-			if (img.isNull())
-			{
-				XrDiag("reg_png: load failed " + pstd);
-				return 0;
-			}
-			if (img.format() != QImage::Format_RGBA8888)
-				img = img.convertToFormat(QImage::Format_RGBA8888);
-			if (cellCrop)
-			{
-				const int cellW = img.width() / (int)(uw + 0.5);
-				const int cellH = img.height() / (int)(uh + 0.5);
-				const int cx = col * cellW, cy = row * cellH;
-				if (cellW <= 0 || cellH <= 0 || cx < 0 || cy < 0 ||
-					cx + cellW > img.width() || cy + cellH > img.height())
-				{
-					XrDiag("reg_png: cell out of range " + pstd + " col=" + std::to_string(col) + " row=" + std::to_string(row));
-					return 0;
-				}
-				img = img.copy(cx, cy, cellW, cellH);
-			}
-			key = (uint64_t)(IntType)shapeId;
-			if (!XrUploadQImage(img, key))
-				return 0;
-			s_pngKeys[cacheKey] = key;
-			XrDiag("reg_png: uploaded " + pstd + " " + std::to_string(img.width()) + "x" + std::to_string(img.height()));
-		}
-		if (s_regTex2)
-			s_regTex2((uint64_t)(IntType)shapeId, key, (double)ux, (double)uy, (double)uw, (double)uh);
 		else
 			s_regTex((uint64_t)(IntType)shapeId, key);
 		return 1;
