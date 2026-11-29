@@ -834,10 +834,14 @@ function xr_bridge_shape_matrix_at(tl, sid, si)
 function xr_bridge_shape_tl_matrix(sid)
 {
 	var n = ds_list_size(render_list)
+	var sidStr = string(sid)
 	for (var i = 0; i < n; i++)
 	{
 		var t = render_list[|i]
-		if (t.id = sid && string_pos("Eyelid", t.name) > 0)
+		// S74: string compare - the CppGen conversion of the object-vs-number
+		// id comparison (t == sid) always evaluated false, so the scan never
+		// matched and the eyelids kept rendering full-size.
+		if (string(t.id) = sidStr && string_pos("Eyelid", t.name) > 0)
 			return t.matrix_render
 	}
 	return undefined
