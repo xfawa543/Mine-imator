@@ -238,13 +238,15 @@ function xr_bridge_frame()
 							var sid = shape.id
 							var sm = xr_bridge_shape_matrix_at(tl, sid, si)
 							var rm = matrix_multiply(sm, m) // native order (render_world_model_part L290): shape-local placement FIRST, then world
-							// S72: the shape's own TL (if present in render_list)
-							// carries the keyframed placement - the eyelids'
-							// paper-thin SCA_Y=0.0001 lives on their TLs and the
-							// static shape.matrix path drops it (the black bars).
+							// S72b: native render_world_model_part:
+							//   rendermatrix = matrix_multiply(shape.matrix, matrix_render)
+							// where the bare matrix_render = THE SHAPE'S OWN TL
+							// world matrix (each model shape has its own TL; the
+							// eyelids' paper-thin SCA_Y=0.0001 lives there). The
+							// old path multiplied by the CHARACTER's matrix instead.
 							var stm = xr_bridge_shape_tl_matrix(sid)
 							if (!is_undefined(stm))
-								rm = stm
+								rm = matrix_multiply(sm, stm)
 							var sflags = xr_bridge_shape_flags_at(tl, sid, si)
 							// S29+S35: per-shape tint/alpha (native L239-268):
 							// uBlendColor = tl RGB_MUL x (model blend color when
