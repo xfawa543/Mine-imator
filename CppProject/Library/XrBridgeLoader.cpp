@@ -62,6 +62,8 @@ namespace CppProject
 	typedef void (*XrSetAlphaFn)(double);
 	typedef void (*XrSetColorFn)(double);
 	typedef void (*XrSetMixFn)(double, double);
+// S77: the item's keyframed scale (the pupil's vertical sliver)
+typedef void (*XrSetItemScaleFn)(double, double, double);
 	typedef void (*XrLightsFn)(int, const double*, double, double, double, double, double, double, double);
 
 	static HMODULE s_bridge = nullptr;
@@ -87,6 +89,7 @@ namespace CppProject
 	static XrSetColorFn s_setDrawColor = nullptr; // S29: optional (older dlls)
 	static XrSetMixFn s_setDrawMix = nullptr;     // S30: optional (older dlls)
 	static XrSetColorFn s_setDrawEmissive = nullptr; // S38: optional (older dlls)
+	static XrSetItemScaleFn s_setItemScale = nullptr; // S77: the item's keyframed scale
 	static XrLightsFn s_lights = nullptr;         // S36: optional (older dlls)
 	static int s_frameIndex = 0;
 
@@ -127,6 +130,8 @@ namespace CppProject
 	s_setDrawStateGlow = (XrSetDrawStateGlowFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_state_glow");
 		s_setDrawColor = (XrSetColorFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_color");
 		s_setDrawMix = (XrSetMixFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_mix");
+		// S77: the item's keyframed scale (optional; absent in older dlls)
+		s_setItemScale = (XrSetItemScaleFn)GetProcAddress(s_bridge, "xr_bridge_set_item_scale");
 		s_setDrawEmissive = (XrSetColorFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_emissive");
 		s_lights = (XrLightsFn)GetProcAddress(s_bridge, "xr_bridge_set_lights");
 		if (!s_init || !s_begin || !s_setMatrix || !s_setShape || !s_draw || !s_end || !s_read || !s_texUp || !s_setTex || !s_setUv || !s_regTex || !s_setTexFor)
@@ -476,6 +481,16 @@ namespace CppProject
 
 	// S56: the glow state in a separate 4-arg call (optional; no-op on
 	// older dlls that lack the export).
+	// S77: the item's keyframed scale (the pupil = the vertical sliver).
+	RealType lib_xr_bridge_set_item_scale(RealType sx, RealType sy, RealType sz)
+	{
+		if (s_setItemScale)
+		{
+			s_setItemScale((double)sx, (double)sy, (double)sz);
+			return 1;
+		}
+		return 0;
+	}
 	RealType lib_xr_bridge_set_draw_state_glow(RealType glow, RealType onlyGlow,
 		RealType glowTex, RealType glowColor)
 	{
