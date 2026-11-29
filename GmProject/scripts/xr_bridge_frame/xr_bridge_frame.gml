@@ -105,6 +105,17 @@ function xr_bridge_frame()
 					" vis=" + string(tl.value_inherit[e_value.VISIBLE]) +
 					" alpha=" + string(tl.value_inherit[e_value.ALPHA]) +
 					" mat=(" + string(tl.matrix_render[12]) + "," + string(tl.matrix_render[13]) + "," + string(tl.matrix_render[14]) + ")")
+				// S73: the matrix_render SCALE columns for the eye-region TLs -
+				// where does the eyelids' paper-thin SCA_Y=0.0001 actually live?
+				var nl73 = string_lower(tl.name)
+				if (string_pos("eyelid", nl73) > 0 || string_pos("pupil", nl73) > 0 || tl.id = 143559 || tl.id = 143565)
+				{
+					file_text_write_string(df2, " SCA=(" +
+						string(sqrt(tl.matrix_render[0] * tl.matrix_render[0] + tl.matrix_render[1] * tl.matrix_render[1] + tl.matrix_render[2] * tl.matrix_render[2])) + "," +
+						string(sqrt(tl.matrix_render[4] * tl.matrix_render[4] + tl.matrix_render[5] * tl.matrix_render[5] + tl.matrix_render[6] * tl.matrix_render[6])) + "," +
+						string(sqrt(tl.matrix_render[8] * tl.matrix_render[8] + tl.matrix_render[9] * tl.matrix_render[9] + tl.matrix_render[10] * tl.matrix_render[10])) + ")" +
+						" localSCA=(" + string(tl.value[e_value.SCA_X]) + "," + string(tl.value[e_value.SCA_Y]) + "," + string(tl.value[e_value.SCA_Z]) + ")")
+				}
 				file_text_writeln(df2)
 				file_text_close(df2)
 			}
@@ -708,18 +719,12 @@ function xr_bridge_register_textures()
 				var row = slot div gwid
 				var cw = 1.0 / gwid
 				var ch = 1.0 / ghei
-				// S57: cell-crop mode - the loader crops the design cell out
-				// of the sheet PNG and registers the INVERSE rect
-				// (-col, -row, gwid, ghei): baked = -col + raw*gwid maps the
-				// sheet-relative cell UVs (rawUV = col/gwid at slot) exactly
-				// onto [0,1] of the cropped cell texture.
-				var ok = external_call(lib_xr_bridge_reg_png, rtl.id, project_folder + "/" + ires.filename, -col, -row, gwid, ghei)
-				if (!ok)
-				{
-					var ispr = ires.item_sheet_texture
-					if (ispr > 0 && sprite_exists(ispr))
-						external_call(lib_xr_bridge_reg_shape, rtl.id, ispr)
-				}
+				// S57: register the sheet sprite for the cell-crop UV mode.
+				// (The S56q reg_png loader experiment was never implemented -
+				// the runtime always fell through to this reg_shape path.)
+				var ispr = ires.item_sheet_texture
+				if (ispr > 0 && sprite_exists(ispr))
+					external_call(lib_xr_bridge_reg_shape, rtl.id, ispr)
 			}
 			else
 			{
