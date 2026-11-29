@@ -417,6 +417,10 @@ function xr_bridge_frame()
 
 			case e_tl_type.ITEM:
 			{
+				// S77: pass the item's own keyframed scale to the dll - the
+				// pupil item = SCA X0.47/Y32.4/Z0.05 (the vertical sliver);
+				// the bridge's item matrix drops it = the horizontal bar.
+				external_call(lib_xr_bridge_set_item_scale, tl.value[e_value.SCA_X], tl.value[e_value.SCA_Y], tl.value[e_value.SCA_Z])
 				// S56m DIAG: why do the Pupils Right/Left items never reach
 				// the draw queue? Log every ITEM tl's state at frames 598-602.
 				if (xr_gml_frame >= 598 && xr_gml_frame <= 602)
@@ -867,3 +871,4 @@ function xr_bridge_shape_flags_at(tl, sid, si){
 	}
 	return res
 }
+
