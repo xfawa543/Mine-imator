@@ -633,7 +633,7 @@ namespace CppProject
 					VarType bres = idVar(rtl, render_res_diffuse);
 					if (bres == null_ || !res_is_ready(bres))
 						bres = global::mc_res;
-					VarType bspr = idVar(bres, block_sheet_texture);
+					VarType bspr = idInt(bres, block_sheet_texture);
 					if (bspr > IntType(0) && sprite_exists(bspr))
 						lib_xr_bridge_reg_shape(rtl, bspr);
 				}
@@ -643,7 +643,7 @@ namespace CppProject
 						VarType ires = idVar(rtl, item_res);
 						if (ires == null_ || !res_is_ready(ires))
 							ires = global::mc_res;
-						if (idVar(ires, item_sheet_texture) != null_)
+						if (idInt(ires, item_sheet_texture) != null_)
 						{
 							// S56w: register the item sheet DIRECTLY FROM ITS PNG
 							// FILE (the GM texture-page mirror is blank). S56y:
@@ -671,7 +671,7 @@ namespace CppProject
 							BoolType ok = lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), -col, -row, gwid, ghei);
 							if (!ok)
 							{
-								VarType ispr = idVar(ires, item_sheet_texture);
+								VarType ispr = idInt(ires, item_sheet_texture);
 								if (ispr > IntType(0) && sprite_exists(ispr))
 									lib_xr_bridge_reg_shape(rtl, ispr);
 							}
@@ -704,9 +704,9 @@ namespace CppProject
 									VarType mres = idArr(rtl, value_inherit).Value(e_value_TEXTURE_OBJ);
 									if (mres == null_)
 										mres = idVar(idVar(rtl, temp), model_tex);
-									if (mres == null_ || idVar(mres, block_sheet_texture) == null_)
+									if (mres == null_ || idInt(mres, block_sheet_texture) == null_)
 										mres = global::mc_res;
-									VarType mspr = idVar(mres, block_sheet_texture);
+									VarType mspr = idInt(mres, block_sheet_texture);
 									if (mspr > IntType(0) && sprite_exists(mspr))
 										lib_xr_bridge_reg_shape(rtl, mspr);
 									if (idInt(idVar(idVar(rtl, temp), model), model_block_map) != null_ && ds_exists(idInt(idVar(idVar(rtl, temp), model), model_block_map), ds_type_map))
