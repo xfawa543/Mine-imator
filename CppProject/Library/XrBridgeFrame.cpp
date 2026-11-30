@@ -494,6 +494,3 @@ namespace CppProject
 		}
 		return VarType();
 	}
-
-void xr_frame_toplevel_register()
-
