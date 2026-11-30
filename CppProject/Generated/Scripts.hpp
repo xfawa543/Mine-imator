@@ -8143,12 +8143,10 @@ namespace CppProject
 	RealType xr_auto_export_startup(ScopeAny self);
 	RealType xr_auto_export_tick();
 	RealType xr_bridge_frame(ScopeAny self);
-	VarType xr_bridge_shape_matrix_arr(IntType tl, VarType shapeId);
-	ArrType xr_bridge_shape_flags(IntType tl, VarType shapeId);
-	void xr_bridge_register_textures(ScopeAny self);
-	VarType xr_bridge_shape_matrix_at(VarType tl, IntType sid, IntType si);
-	VarType xr_bridge_shape_tl_matrix(IntType sid);
-	ArrType xr_bridge_shape_flags_at(VarType tl, IntType sid, IntType si);
+	// S78: the bridge helper functions are internal to Library/XrBridgeFrame.cpp
+	// (static, internal linkage) - the global declarations and script
+	// registrations were removed with the GML freeze. Re-check this block
+	// if CppGen ever regenerates (CPPGEN_REGEN=ON).
 	RealType xr_export_probe();
 	void xr_geo_dump_mat16(IntType f, ArrType m);
 	RealType xr_geo_dump_one(IntType f, StringType dir, VarType vbuffer, StringType tag, VarType tint);

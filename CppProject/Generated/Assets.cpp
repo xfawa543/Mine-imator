@@ -2264,12 +2264,12 @@ namespace CppProject
 			AddScript(xr_auto_export_startup, { return xr_auto_export_startup(ScopeAny(s, o)); })
 			AddScript(xr_auto_export_tick, { return xr_auto_export_tick(); })
 			AddScript(xr_bridge_frame, { return xr_bridge_frame(ScopeAny(s, o)); })
-			AddScript(xr_bridge_shape_matrix_arr, { return xr_bridge_shape_matrix_arr(a[0], a[1]); })
-			AddScript(xr_bridge_shape_flags, { return xr_bridge_shape_flags(a[0], a[1]); })
-			AddScript(xr_bridge_register_textures, { xr_bridge_register_textures(ScopeAny(s, o)); return VarType(); })
-			AddScript(xr_bridge_shape_matrix_at, { return xr_bridge_shape_matrix_at(a[0], a[1], a[2]); })
-			AddScript(xr_bridge_shape_tl_matrix, { return xr_bridge_shape_tl_matrix(a[0]); })
-			AddScript(xr_bridge_shape_flags_at, { return xr_bridge_shape_flags_at(a[0], a[1], a[2]); })
+			// S78: the bridge helper scripts (shape_matrix_arr/flags/
+			// register_textures/matrix_at/tl_matrix/flags_at) are no longer
+			// GML-callable - the logic is internal to Library/XrBridgeFrame.cpp
+			// (static, internal linkage). Their .gml/.yy sources are gone and
+			// the registrations below were removed; if CppGen ever regenerates
+			// this file (CPPGEN_REGEN=ON), re-check this block.
 			AddScript(xr_export_probe, { return xr_export_probe(); })
 			AddScript(xr_geo_dump_mat16, { xr_geo_dump_mat16(a[0], a[1]); return VarType(); })
 			AddScript(xr_geo_dump_one, { return xr_geo_dump_one(a[0], a[1], a[2], a[3], a[4]); })
