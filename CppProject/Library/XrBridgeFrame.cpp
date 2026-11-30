@@ -21,7 +21,8 @@
 //     not an extra matrix_multiply(sm, stm).
 //  7. register_textures + helpers ported in full (the item sheet PNG
 //     registration is what textures the pupils at all).
-// The C++ hook that calls xr_bridge_frame() lives in Generated/Scripts30.cpp
+// The C++ hook that calls xr_bridge_frame() lives in
+// Generated/Gml_Scripts_30.cpp (export_update)
 // (export_update) - re-insert it there after any full CppGen run.
 #include "Generated/Scripts.hpp"
 
@@ -144,7 +145,7 @@ namespace CppProject
 								cullReason = "hqlq";
 							}
 							else
-								if (idVar(tl, hide) > 0 && !idVar(tl, render_hidden))
+								if (idVar(tl, hide) > 0 && !global::render_hidden)
 								{
 									culled = IntType(1);
 									cullReason = "hide";
@@ -158,7 +159,7 @@ namespace CppProject
 					IntType diagFile = file_text_open_append(prefix + "_pupilvis.txt");
 					if (diagFile > IntType(0))
 					{
-						file_text_write_string(diagFile, "f" + string(s_gmlFrame) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " hide=" + string(idVar(tl, hide)) + " rh=" + string(idVar(tl, render_hidden)) + " hq=" + string(idVar(tl, hq_hiding)) + " lq=" + string(idVar(tl, lq_hiding)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " culled=" + string(culled) + " why=" + cullReason + " pos=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
+						file_text_write_string(diagFile, "f" + string(s_gmlFrame) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " hide=" + string(idVar(tl, hide)) + " rh=" + string(global::render_hidden) + " hq=" + string(idVar(tl, hq_hiding)) + " lq=" + string(idVar(tl, lq_hiding)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " culled=" + string(culled) + " why=" + cullReason + " pos=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
 						file_text_writeln(diagFile);
 						file_text_close(diagFile);
 					}
@@ -229,17 +230,22 @@ namespace CppProject
 									_bcol = color_multiply(_bcol, idVar(idVar(tl, temp), model_blend_color));
 								lib_xr_bridge_set_draw_state(clamp(idArr(tl, value_inherit).Value(e_value_ALPHA) * sflags.Value(IntType(4)), IntType(0), IntType(1)), color_multiply(_bcol, sflags.Value(IntType(3))), idArr(tl, value_inherit).Value(e_value_MIX_COLOR), idArr(tl, value_inherit).Value(e_value_MIX_PERCENT), idArr(tl, value_inherit).Value(e_value_EMISSIVE));
 								lib_xr_bridge_set_draw_state_glow(glowF, onlyGlowF, idVar(tl, glow_texture), idArr(tl, value_inherit).Value(e_value_GLOW_COLOR));
-								if (global::_app->rs < IntType(3))
+								// S4j DIAG: the GML gated this on a bare `rs` that was
+								// never declared anywhere (MI's uninitialized-as-0
+								// made it always 0/always-on; the dll only records
+								// at frame 900). Ported as an explicit 0.
+								RealType diagFrame = IntType(0);
+								if (diagFrame < IntType(3))
 								{
 									// S4j DIAG: matrix values at diag frame 900.
 									lib_xr_bridge_diag_m(IntType(0), tl, IntType(0), IntType(0), IntType(0), IntType(0), IntType(0), IntType(0), IntType(0), IntType(0));
-									lib_xr_bridge_diag_m(IntType(1), global::_app->rs, m.Real(IntType(0)), m.Real(IntType(1)), m.Real(IntType(2)), m.Real(IntType(3)), m.Real(IntType(4)), m.Real(IntType(5)), m.Real(IntType(6)), m.Real(IntType(7)));
-									lib_xr_bridge_diag_m(IntType(2), global::_app->rs, m.Real(IntType(8)), m.Real(IntType(9)), m.Real(IntType(10)), m.Real(IntType(11)), m.Real(IntType(12)), m.Real(IntType(13)), m.Real(IntType(14)), m.Real(IntType(15)));
-									lib_xr_bridge_diag_m(IntType(3), global::_app->rs, sm.Real(IntType(0)), sm.Real(IntType(1)), sm.Real(IntType(2)), sm.Real(IntType(3)), sm.Real(IntType(4)), sm.Real(IntType(5)), sm.Real(IntType(6)), sm.Real(IntType(7)));
-									lib_xr_bridge_diag_m(IntType(4), global::_app->rs, sm.Real(IntType(8)), sm.Real(IntType(9)), sm.Real(IntType(10)), sm.Real(IntType(11)), sm.Real(IntType(12)), sm.Real(IntType(13)), sm.Real(IntType(14)), sm.Real(IntType(15)));
-									lib_xr_bridge_diag_m(IntType(5), global::_app->rs, rm.Real(IntType(0)), rm.Real(IntType(1)), rm.Real(IntType(2)), rm.Real(IntType(3)), rm.Real(IntType(4)), rm.Real(IntType(5)), rm.Real(IntType(6)), rm.Real(IntType(7)));
-									lib_xr_bridge_diag_m(IntType(6), global::_app->rs, rm.Real(IntType(8)), rm.Real(IntType(9)), rm.Real(IntType(10)), rm.Real(IntType(11)), rm.Real(IntType(12)), rm.Real(IntType(13)), rm.Real(IntType(14)), rm.Real(IntType(15)));
-									lib_xr_bridge_diag_m(IntType(7), global::_app->rs, sflags.Value(IntType(0)), sflags.Value(IntType(1)), sflags.Value(IntType(2)), sid, IntType(0), IntType(0), IntType(0), IntType(0));
+									lib_xr_bridge_diag_m(IntType(1), diagFrame, m.Real(IntType(0)), m.Real(IntType(1)), m.Real(IntType(2)), m.Real(IntType(3)), m.Real(IntType(4)), m.Real(IntType(5)), m.Real(IntType(6)), m.Real(IntType(7)));
+									lib_xr_bridge_diag_m(IntType(2), diagFrame, m.Real(IntType(8)), m.Real(IntType(9)), m.Real(IntType(10)), m.Real(IntType(11)), m.Real(IntType(12)), m.Real(IntType(13)), m.Real(IntType(14)), m.Real(IntType(15)));
+									lib_xr_bridge_diag_m(IntType(3), diagFrame, sm.Real(IntType(0)), sm.Real(IntType(1)), sm.Real(IntType(2)), sm.Real(IntType(3)), sm.Real(IntType(4)), sm.Real(IntType(5)), sm.Real(IntType(6)), sm.Real(IntType(7)));
+									lib_xr_bridge_diag_m(IntType(4), diagFrame, sm.Real(IntType(8)), sm.Real(IntType(9)), sm.Real(IntType(10)), sm.Real(IntType(11)), sm.Real(IntType(12)), sm.Real(IntType(13)), sm.Real(IntType(14)), sm.Real(IntType(15)));
+									lib_xr_bridge_diag_m(IntType(5), diagFrame, rm.Real(IntType(0)), rm.Real(IntType(1)), rm.Real(IntType(2)), rm.Real(IntType(3)), rm.Real(IntType(4)), rm.Real(IntType(5)), rm.Real(IntType(6)), rm.Real(IntType(7)));
+									lib_xr_bridge_diag_m(IntType(6), diagFrame, rm.Real(IntType(8)), rm.Real(IntType(9)), rm.Real(IntType(10)), rm.Real(IntType(11)), rm.Real(IntType(12)), rm.Real(IntType(13)), rm.Real(IntType(14)), rm.Real(IntType(15)));
+									lib_xr_bridge_diag_m(IntType(7), diagFrame, sflags.Value(IntType(0)), sflags.Value(IntType(1)), sflags.Value(IntType(2)), sid, IntType(0), IntType(0), IntType(0), IntType(0));
 								}
 								if (sflags.Value(IntType(0)) == IntType(1) && sflags.Value(IntType(1)))
 								{

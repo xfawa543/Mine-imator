@@ -186,7 +186,7 @@ include("${CPPGEN_ASSET_MANIFEST}")
 # source of truth. CppGen's script conversion runs ONLY with
 # -DCPPGEN_REGEN=ON (it requires the GmProject inventory and REWRITES the
 # Generated/ tree, wiping hand-maintained edits - the bridge hook in
-# Scripts30.cpp, the Scripts.hpp declarations, Assets.cpp registrations).
+# Gml_Scripts_30.cpp, the Scripts.hpp declarations, Assets.cpp registrations).
 # The assets manifest above always refreshes: it only (re)writes
 # Assets.cmake and never touches the converted scripts.
 # See xr_backend/HANDOVER.md "GML freeze".

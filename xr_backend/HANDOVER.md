@@ -45,7 +45,7 @@
 ### 根因 4：桥接钩子静默丢失
 - export_update.gml 的 `xr_bridge_frame()` 被移除（S75 意图移到 C++），
   但 C++ 侧从未插入 → 桥接根本不会运行。
-- 修复：钩子插在 `Generated/Scripts30.cpp` export_update 内
+- 修复：钩子插在 `Generated/Gml_Scripts_30.cpp` export_update 内
   （`xr_geo_dump()` 之后、takeover 赋值之前）。
 
 ### 补齐：`lib_xr_bridge_reg_png`（瞳孔纹理的正主）
@@ -68,7 +68,7 @@
   构建消费；也是重转换的源料与行为对照）。要重转换：
   `cmake -DCPPGEN_REGEN=ON ...`（会抹掉 Generated/ 里的手改——见下）。
 - **CPPGEN_REGEN=ON 会抹掉的手改清单**（重插）：
-  1. Scripts30.cpp 的 BRIDGE HOOK 调用
+  1. Gml_Scripts_30.cpp 的 BRIDGE HOOK 调用
   2. Scripts.hpp 的 lib_xr_bridge_reg_png 声明
   3. Assets.cmake 会被重新生成（正常）
 
