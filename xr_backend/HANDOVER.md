@@ -1,138 +1,119 @@
-# 交接文档 — Mine-imator XR 桥接（瞳孔渲染工程）· 终版
+# 交接文档 — Mine-imator XR 桥接 · S78（根因全修 + GML 冻结）
 
 日期：2026-11-30
-状态：根因完全定位，修复代码已写，编译验证差最后一步（本机无 Qt）。本文档 = 完整交接。
+状态：**全部根因已定位并修复（代码层）**；exe 侧待 CI 编译验证，dll 侧已本地编译通过。
 
 ---
 
-## 一、当前可用状态（立即可用，不用做任何事）
+## 一、本轮修复了什么（S78）
 
-`s57` = `C:\Users\Administrator\Desktop\mineimator\releases\Mine-imator_S4_d922b0b_s57`
+### 根因 1：`matrix_build` 组合顺序错误（游戏级，本次最大发现）
+- 位置：`CppProject/Gml/RenderFunc.cpp` `matrix_build()`
+- 旧代码 `(S*R)^T*T` 数学上 = **T·S·Rᵀ**：缩放被施加在**旋转之后的轴**上。
+  GameMaker 语义是 **T·R·S**（缩放先作用于原始网格轴）。
+- 受害者 = 所有"各向异性缩放 + 旋转"的 tl：
+  - 瞳孔（SCA 0.47/32.4/0.05）→ 竖直狭缝画成横向黑条
+  - 眼皮（SCA_Y=0.0001 纸片）→ 压扁方向错误 = 全尺寸黑条盖眼
+- 未受影响 = 均匀缩放或无旋转 → 所以整个游戏其他部分一直正常，
+  左手物品缩放"验证通过"（均匀缩放对两种顺序等价）。
+- 修法：`Scale * Rotation().GetTransposed() * Translation`（= T·Rᵀ·S）。
+  无缩放/无旋转情形与旧代码**逐位相同** → 严格只修坏的 case，回归风险极小。
+- S72 的 shape-TL 修复（`xr_bridge_shape_tl_matrix`）一直空转：
+  它用 `t.id == sid` 匹配，但 tl 实例 id 与 obj_model_shape 实例 id
+  属于不同 id 空间，**永不相等**（这也解释了"眼皮修复未完全生效"）。
+  GML 忠实保留该路径（无害），真正的眼皮修复来自 matrix_build。
 
-- Mine-imator.exe + xr_bridge.dll = **可正常导出**（S77 物品缩放 API 已生效：
-  左手物品已被正确放大，瞳孔也有缩放但方向仍是横向）
-- **已知残留**：瞳孔 = 横向黑条（应为竖直狭缝）。根因与修复代码见下。
+### 根因 2：S77 set_item_scale 旁路（三重缺陷，已整体拔除）
+- dll 在 CPU 烘焙**之后**按列缩放（= 最终世界系、旋转链之后、
+  MI 轴序乘 Y-up 列、跨 draw 泄漏给同帧后续所有绘制）。
+- 原生根本没有这个旁路——物品缩放本该经 matrix_render 流动。
+- 处置：dll 删除 s_itemScale/导出函数/重置/按列缩放；exe 侧调用点删除。
+- **部署注意：新 exe 必须配新 dll**（matrix_build 在 exe 里）。
 
----
+### 根因 3：桥接帧 WIP 是坏的（CI C2065/C2146 级联的真相）
+- 旧 XrBridgeFrame.cpp（CppGen 提取 + 手补）有 6 处结构损伤：
+  静态变量声明在 `if(!is_cpp())` 早退分支内（正常路径全部 undeclared）、
+  相机块被砍头（cm 未声明）、可见性剔除全丢、每-tl 绘制状态丢失、
+  shape-TL 修复语义漂移（`rm = sm*stm`，GML 原文是 `rm = stm` 替换）、
+  助手函数定义丢失（CI C2146@469/485 的来源）。
+- 处置：以 git HEAD 里的 GML 原文（858 行，`git show
+  HEAD:GmProject/scripts/xr_bridge_frame/xr_bridge_frame.gml`）为规格
+  **完整重写**：相机块、剔除、每-tl 绘制状态、register_textures 全量、
+  三个 shape 助手、prof 计时，全部归位。函数签名修正为
+  `xr_bridge_frame(ScopeAny self)`（匹配 Scripts.hpp 声明）。
 
-## 二、瞳孔问题——完整因果链（一个月的最终结论）
+### 根因 4：桥接钩子静默丢失
+- export_update.gml 的 `xr_bridge_frame()` 被移除（S75 意图移到 C++），
+  但 C++ 侧从未插入 → 桥接根本不会运行。
+- 修复：钩子插在 `Generated/Scripts30.cpp` export_update 内
+  （`xr_geo_dump()` 之后、takeover 赋值之前）。
 
-1. **瞳孔是独立 ITEM**（和眼球同名 Left/Right），挂在 Pupils 文件夹（type=17 FOLDER）下。
-   两套同名：一套 vis=0（藏在场景外 266,24,-21），一套 vis=1（在脸上）。显隐表正常。
-2. **黑条 = 瞳孔本体**：瞳孔关键帧 SCA_X=0.47 / **SCA_Y=32.4** / SCA_Z=0.05
-   = 竖直狭缝；桥接顶点包围盒 = 1.0×1.3×0.8（未拉伸立方块）= **关键帧缩放从未生效**。
-   修复 = S77 物品缩放 API（已实现、已部署、左手物品已正确放大 = 机制验证 ✓）。
-   瞳孔仍横条 = 缩放已生效但轴向仍错（Y×32.4 画成了横向）——需要轴向逐列分析。
-3. **眼皮（L/R Eyelids，type=8 CUBE）**：项目里是纸片（TL 关键帧 SCA_Y=0.0001），
-   桥接形状矩阵 helper 丢失该缩放 → 眼皮全尺寸叠加在眼睛上部。
-   修复公式（来自原生 render_world_model_part L451）：
-   `rendermatrix = matrix_multiply(shape.matrix, matrix_render)`
-   其中 matrix_render = **该形状自己 TL 的世界矩阵**（含纸片缩放）。
-   注意：S74-S77 轮的部署版本中此修复未完全生效（见任务 5）。
+### 补齐：`lib_xr_bridge_reg_png`（瞳孔纹理的正主）
+- 物品图集 PNG 直接注册（S56w）：GM 纹理页镜像在集成里是空白，
+  所有捕获路线都产白图 = 白瞳孔。loader 侧 Qt 读 PNG → 上传 →
+  `register_item_tex2`（逆向格子矩形 -col,-row,gwid,ghei）。
+- Scripts.hpp 增加声明；帧循环里 register_textures 每帧调用。
 
----
+## 二、GML 冻结（踢下台）
 
-## 三、未完成任务（按优先级，含下一步）
+- **Generated/ 已提交入库**（.gitignore 移除该行；仅忽略 CppGen.cache）。
+- **CMakeLists**：CppGen 脚本转换与构建期重转换包在
+  `-DCPPGEN_REGEN=ON`（默认 OFF）之后；资产清单
+  （`--assets-manifest`，只写 Assets.cmake 不碰脚本）保留每次配置运行。
+- **CI 零改动**：Setup.ps1 的 Ensure-GeneratedSources 见库内 Generated/
+  直接跳过；CMake 默认不跑转换 → **GML 对构建完全惰性**。
+- 之前 CI 每次构建必跑 `CppGen --clean`（新构建树无 stamp）→
+  手改每轮被抹——钩子反复消失的机制，已随之消失。
+- GmProject **整体保留**（2801 条资产引用 + datafiles + shaders 仍被
+  构建消费；也是重转换的源料与行为对照）。要重转换：
+  `cmake -DCPPGEN_REGEN=ON ...`（会抹掉 Generated/ 里的手改——见下）。
+- **CPPGEN_REGEN=ON 会抹掉的手改清单**（重插）：
+  1. Scripts30.cpp 的 BRIDGE HOOK 调用
+  2. Scripts.hpp 的 lib_xr_bridge_reg_png 声明
+  3. Assets.cmake 会被重新生成（正常）
 
-### 任务 1：GML 踢出后的编译收尾（当前卡点）
-- **错误**：`XrBridgeFrame.cpp(469/485): C2146/C2086 'int VarType': redefinition`
-  = matrix_at / tl_matrix 两个函数的 `VarType` 返回类型在 CI 编译环境里无法解析
-- **诡异点**：同文件其他函数（frame/flags/matrix_arr）的 VarType 没报错；
-  本地无法复现（无 Qt 编译器）
-- **下一步**：
-  1. 读 `ci_failure.log`（已抓取，在 _archive 或重跑 ci-watch 获取）
-  2. 尝试：这两个函数的签名改为完全限定 `CppProject::VarType`，
-     或把这两个函数整体移回 Generated/Scripts75.cpp（它们原本就在那里，
-     S74 CI 编译通过 = 已知好位置）
-  3. 或者最简单：XrBridgeFrame.cpp 只留 xr_bridge_frame 主函数，
-     辅助函数移回 Generated/Scripts75.cpp（它们在 S74 CI 编译过 = 已知好）
-- **已知好的基准**：commit `0a16246c29` 的 `CppProject/Generated/Scripts75.cpp`
-  （S74 CI 编译通过 = 该文件在 CI 环境可编译的实证）
+## 三、验证状态与下一步
 
-### 任务 2：瞳孔轴向（依赖任务 1）
-- 缩放已通过 API 生效（左手物品放大 ✓），瞳孔仍横向 = 轴向错位
-- 瞳孔关键帧 SCA_Y=32.4 纵向拉伸，渲染成横向 = Y/Z 轴在某个环节交换了
-- 排查：dll 的 ITEM 路径轴交换（xr_bridge.cpp 搜 "S61"）已有关闭开关
-  XFAWA_AXIS_MODE（0-3 全部试过，都不对），需要逐列分析矩阵
+| 项 | 状态 |
+|---|---|
+| dll（xr_bridge.dll） | ✅ 本地 MSBuild 编译通过（S78 清理后零报错） |
+| exe | ⏳ 待 CI（本机无 Qt）；推送 master 即触发 |
+| 视觉验证 | ⏳ CI 产物 + s57 目录部署 exe+dll 对 → 导出看瞳孔（应竖直狭缝）、眼皮（应纸片贴合）、其余无回归 |
+| 剑 glow / 暗场过曝 | ❌ 未开始（原任务 3，无根因分析；本轮未动） |
 
-### 任务 3：剑 glow / 暗场过曝
-- 未开始。依赖任务 1、2。
+- 部署配对纪律：**exe 与 dll 必须同轮部署**。
+- 若瞳孔仍有问题：帧 600 `_tlcensus.txt` 会打印
+  matrix_render 缩放列 + localSCA（逐列对比即可定位）；帧 575-595
+  `_pupilvis.txt` 逐帧可见性；帧 598-602 `_itemdiag.txt` 物品状态。
+- 网络注意：2026-11-30 GitHub 连接间歇性 reset（fetch/push 失败），
+  推送失败时重试或走 `xr_backend/tools/api-push-files.ps1`。
 
-### 任务 4：CppGen 转换器修复（质量根修，可选）
-- `X.id = Y` 字段比较被编译成 `X == Y`（对象比较，恒假）
-- 源头：`CppGen/Sources/Accessor.cpp` 的代码生成
-- 当前绕过：字符串比较（已生效）
-- 修好后可删所有 workaround
-
----
-
-## 四、环境与凭据
-
-- **GitHub**：仓库 `xfawa543/Mine-imator`，master 分支
-- **Token**：Windows 凭据管理器（`git credential fill` 可取），
-  备份在 `%TEMP%\opencode\eyexr\gh_token.txt`
-- **API 推送**：`xr_backend/tools/api-push-files.ps1`
-- **CI**：`.github/workflows/build-mine-imator.yml`（push 触发），
-  Qt 有缓存（~25 分钟），失败日志自动上传为 artifact
-- **本机无 Qt**：exe 编译只能走 CI；dll 编译本地可（5 分钟）
-
----
-
-## 五、陷阱清单（每条都烧过时间）
-
-1. **CppGen 静默丢弃**：无法转换的代码块整块静默跳过（无报错）。
-   转换后必须 grep 验证目标代码在 Generated 里真的存在
-2. **.yy 文件**：GameMaker 资源元数据。没有它 CppGen 无视同目录 .gml
-   （生成 0 行且报 Success——最阴险的静默失败）
-3. **CppGen 全量重生成**：任何 .gml 改动触发全项目重解析，
-   手改的 Generated 文件被覆盖（Library/ 下的不受影响）
-4. **Scripts73 钩子**：每次 CppGen 全量重生成后需要重插
-   （搜索 "S75 HOOK" 或 "BRIDGE HOOK" 标记注释）
-5. **外部函数必须先 external_define**：GML 里调用的 dll 函数需要在
-   lib_startup.gml 注册，否则 CppGen 全量重解析时报 unknown function
-6. **DLL 矩阵为列主序**：轴列 [0-2]=X, [4-6]=Y, [8-10]=Z, [12-14]=平移
-7. **删除 .gml 前必须先确认转换产物完整**（先跑 CppGen、验证、再删）
-8. **视觉模型会把黑条解读成"被压扁的瞳孔"**——不要信形状解读，
-   用顶点包围盒（dll 的 bbox 诊断）做客观测量
-9. **CppGen 会把 `X.id = Y` 字段比较编译成 `X == Y` 对象比较（恒假）**
-   ——这是瞳孔修复静默失败两轮的原因
-10. **PowerShell 读写含特殊字符的文件时**：用 `[Text.UTF8Encoding]::new($false)`
-    而非 `Out-File -Encoding utf8`（后者加 BOM，CppGen 会解析异常）
-
----
-
-## 六、关键文件地图
+## 四、关键文件地图（S78 后）
 
 ```
 Mine-imator/
-├── GmProject/scripts/
-│   ├── export_update/export_update.gml     游戏导出帧（桥接钩子已移到 C++）
-│   ├── lib_startup/lib_startup.gml         dll 函数注册（含 set_item_scale）
-│   └── (xr_bridge_frame/ 已删除，逻辑在 C++)
 ├── CppProject/
-│   ├── Generated/
-│   │   ├── Scripts73.cpp                   导出绘制（含 BRIDGE HOOK 标记）
-│   │   └── Scripts74.cpp                   游戏脚本 + 眼皮缩放修复（stm 块）
-│   └── Library/
-│       ├── XrBridgeFrame.cpp               ★ 桥接帧逻辑（手维护，当前编译失败）
-│       └── XrBridgeLoader.cpp              dll 加载器（同步版，含 set_item_scale 包装）
-└── xr_backend/
-    ├── xr_bridge.cpp                       GL 后端 dll 源码（含缩放 API + 轴开关）
-    ├── build/xr_bridge.vcxproj             dll 构建工程（本地 5 分钟）
-    ├── lib_frozen/                         冻结 lib（行为基准 + 备用链接库）
-    ├── tools/
-    │   ├── ci-build-and-deploy.ps1         CI 监控+部署（参数化）
-    │   └── api-push-files.ps1              API 文件推送（参数化）
-    ├── HANDOVER.md                         本文档
-    └── _archive/                           110 个历史脚本归档
+│   ├── Generated/                  ★ 已入库 = 构建唯一事实源
+│   │   ├── Scripts30.cpp           export_update（含 BRIDGE HOOK）
+│   │   ├── Scripts.hpp             含 lib_xr_bridge_reg_png 声明
+│   │   └── Assets.cmake            资产清单（配置期刷新）
+│   ├── Gml/RenderFunc.cpp          matrix_build T*R*S 修复 ★
+│   ├── Library/
+│   │   ├── XrBridgeFrame.cpp       桥接帧（以 GML 原文为规格重写）★
+│   │   └── XrBridgeLoader.cpp      + lib_xr_bridge_reg_png
+│   └── CMakeLists.txt              CPPGEN_REGEN 开关 ★
+├── GmProject/                      保留：资产 + 重转换源料（已惰性）
+├── xr_backend/
+│   ├── xr_bridge.cpp               S77 旁路已拔除 ★（本轮首次入库）
+│   ├── build/xr_bridge.vcxproj     dll 本地 5 分钟（已验证 ✅）
+│   └── HANDOVER.md                 本文档
+└── .github/workflows/build-mine-imator.yml   零改动（冻结自动生效）
 ```
 
----
+## 五、一句话总结
 
-## 七、一句话总结
-
-瞳孔一直在被渲染，但被两个问题挡住/变形：
-物品关键帧缩放从未传给渲染 API（已修，左手物品已正确放大 = 验证 ✓），
-瞳孔轴向仍错（Y×32.4 画成横向 = 待逐列分析）。
-眼皮纸片缩放丢失（已定位公式）。
-GML 层已按计划踢出，后续桥接逻辑改动直接写 C++。
+瞳孔/眼皮两个月的病根是 `matrix_build` 把缩放放到了旋转之后
+（T·S·R），S77 旁路是给这个病打的错位补丁，CI 红是桥接帧 WIP 的
+结构性损伤，钩子丢失让一切静默。四者本轮全部修复；GML 通过
+"Generated 入库 + CppGen 默认关闭"彻底退出构建管线。
+剩余：CI 编译验证 → exe+dll 成对部署 → 视觉确认 → 剑 glow。

@@ -1,4 +1,20 @@
-build*/
+/build*/
 /install*/
-/CppProject/Generated/
-/xr_backend/
+/install-* */
+
+# S78 GML FREEZE: Generated/ is committed source now. Only CppGen's
+# incremental cache stays local (regeneration is behind -DCPPGEN_REGEN=ON).
+/CppProject/Generated/CppGen.cache
+
+# xr_backend: sources and docs are tracked; heavy artifacts stay local.
+/xr_backend/build/*
+!/xr_backend/build/xr_bridge.vcxproj
+!/xr_backend/build/xr_bridge.vcxproj.filters
+/xr_backend/lib_frozen/
+/xr_backend/_archive/
+/xr_backend/tile_exp/
+/xr_backend/dll/
+/xr_backend/*.log
+/xr_backend/*.png
+/xr_backend/*.ps1
+/xr_backend/*.json

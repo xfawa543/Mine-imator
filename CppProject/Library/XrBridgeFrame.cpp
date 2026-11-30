@@ -1,21 +1,50 @@
 // XrBridgeFrame.cpp - the bridge frame logic, promoted to hand-maintained C++.
-// Extracted from the CppGen output of xr_bridge_frame.gml with string
-// references inlined. Edit HERE - CppGen no longer owns this code (the .gml
-// is deleted). The C++ hook that calls xr_bridge_frame() lives in
-// Generated/Scripts73.cpp (re-insert it there after any full CppGen run).
+// Spec: GmProject/scripts/xr_bridge_frame/xr_bridge_frame.gml @ git HEAD
+// (the .gml was deleted from the working tree; recover the spec via
+// `git show HEAD:GmProject/scripts/xr_bridge_frame/xr_bridge_frame.gml`).
+//
+// Fixes vs the broken CppGen-extracted WIP (the CI C2065/C2146 cascade):
+//  1. The bridge statics moved to FILE scope - they used to be declared
+//     inside the (!is_cpp()) early-return branch, i.e. nonexistent on the
+//     C++ path (undeclared s_bridgeReady/s_gmlFrame at CI).
+//  2. The camera block reconstructed (CppGen dropped the if-header and the
+//     `cm` declaration - trap #1 silent drop).
+//  3. Per-tl draw state (set_draw_state/set_draw_state_glow) restored -
+//     the WIP only set it inside the bodypart shape loop, so BLOCK/ITEM/
+//     TEXT/shape draws inherited the previous tl's tint/alpha.
+//  4. Visibility culling restored (vis/alpha/hq-lq/hide/glow-only) - the
+//     WIP dropped all five culls (hidden tls rendered as ribbons/bars).
+//  5. S77 set_item_scale call REMOVED - the item keyframe scale flows
+//     through matrix_render again (matrix_build T*R*S fix); the dll-side
+//     side channel is gone (double-apply + wrong frame + cross-draw leak).
+//  6. Shape-TL matrix restore is a REPLACEMENT (rm = stm) per the GML,
+//     not an extra matrix_multiply(sm, stm).
+//  7. register_textures + helpers ported in full (the item sheet PNG
+//     registration is what textures the pupils at all).
+// The C++ hook that calls xr_bridge_frame() lives in Generated/Scripts30.cpp
+// (export_update) - re-insert it there after any full CppGen run.
 #include "Generated/Scripts.hpp"
+
 namespace CppProject
 {
-	RealType xr_bridge_frame()
+	// S77: bridge state as FILE statics (the app fields were dropped by
+	// CppGen when xr_bridge_frame.gml was deleted).
+	static bool s_bridgeReady = false;
+	static int s_gmlFrame = 0;
+	// S53d: per-section timing accumulators (GML globals xr_prof_*).
+	static RealType s_profN = 0, s_profText = 0, s_profReg = 0, s_profDraw = 0, s_profEnd = 0;
+
+	// Forward decls (defined below the frame function).
+	static MatrixType xr_bridge_shape_matrix_at(const VarType& tl, const VarType& sid, const VarType& si);
+	static bool xr_bridge_shape_tl_matrix(const VarType& sid, MatrixType& out);
+	static ArrType xr_bridge_shape_flags_at(const VarType& tl, const VarType& sid, const VarType& si);
+	static void xr_bridge_register_textures(ScopeAny self);
+
+	RealType xr_bridge_frame(ScopeAny self)
 	{
 		if (!is_cpp())
 		{
-	// S77: the bridge's own state as file statics (the app fields were
-	// dropped by CppGen when xr_bridge_frame.gml was deleted)
-	static bool s_bridgeReady = false;
-	static int s_gmlFrame = 0;
-	static VarType s_itemSheetCap;
-	static VarType s_itemSheetReg;			global::_app->xr_bridge_did_render = false;
+			global::_app->xr_bridge_did_render = false;
 			return IntType(0);
 		}
 		StringType prefix = environment_get_variable("XR_BRIDGE");
@@ -25,27 +54,46 @@ namespace CppProject
 			return IntType(0);
 		}
 		s_gmlFrame += IntType(1);
-		if (s_bridgeReady != IntType(1))
+		if (!s_bridgeReady)
 		{
 			VarType r = lib_xr_bridge_init(global::_app->project_video_width, global::_app->project_video_height, prefix);
 			if (r <= IntType(0))
 			{
 				log({ "XR bridge init failed" });
-				s_bridgeReady = IntType(0);
+				s_bridgeReady = false;
 				global::_app->xr_bridge_did_render = false;
 				return IntType(0);
 			}
-			s_bridgeReady = IntType(1);
+			s_bridgeReady = true;
 			log({ "XR bridge init ok", string(global::_app->project_video_width) + "x" + string(global::_app->project_video_height) });
-			s_itemSheetCap = ds_map_create();
-			s_itemSheetReg = ds_map_create();
 			lib_xr_bridge_auto_tex();
 		}
 		BoolType profOn = (environment_get_variable("XR_FRAME_PROF") == "1");
 		IntType pt = IntType(0);
+		if (profOn)
+			pt = current_time();
+		// S33: render_start runs render_update_text()/render_update_item()
+		// BEFORE the world pass - the bridge bypasses render_start, so
+		// without these the text sprites (and item textures) were generated
+		// once in the editor and never updated during the export.
+		render_update_text();
+		render_update_item();
+		if (profOn) { s_profText += current_time() - pt; pt = current_time(); }
+		// S36: scene lights + camera post (the native
+		// shader_color_fog_lights_set inputs, read engine-side by the loader).
+		lib_xr_bridge_set_lights_app();
+		// S4b: per-frame per-type texture registration (native-equivalent).
+		xr_bridge_register_textures(self);
+		if (profOn) { s_profReg += current_time() - pt; pt = current_time(); }
+
+		// Camera (GML L73-80).
+		if (global::_app->timeline_camera != null_)
+		{
+			MatrixType cm = idMat(global::_app->timeline_camera, matrix);
 			VecType to = point3D_mul_matrix(point3D(IntType(0), IntType(1), IntType(0)), cm);
 			lib_xr_bridge_begin_frame(max({ IntType(1), ObjType(obj_timeline, global::_app->timeline_camera)->value.Value(e_value_CAM_FOV) }), ObjType(obj_timeline, global::_app->timeline_camera)->world_pos.Value(X_), ObjType(obj_timeline, global::_app->timeline_camera)->world_pos.Value(Y_), ObjType(obj_timeline, global::_app->timeline_camera)->world_pos.Value(Z_), to.Real(X_), to.Real(Y_), to.Real(Z_), cm.Value(IntType(8)), cm.Value(IntType(9)), cm.Value(IntType(10)));
 		}
+		// S4t: native background (sky color + optional full-screen image).
 		lib_xr_bridge_set_bg(global::_app->background_sky_color);
 		if (global::_app->background_image_show > 0 && global::_app->background_image != null_ && global::_app->background_image_type == "image")
 			lib_xr_bridge_set_bg_image(idVar(global::_app->background_image, texture));
@@ -54,6 +102,7 @@ namespace CppProject
 			VarType tl = DsList(global::render_list).Value(i);
 			if (tl == global::_app->timeline_camera)
 				continue;
+			// S56n DIAG: the FULL tl census at frame 600.
 			if (s_gmlFrame == IntType(600))
 			{
 				IntType censusFile = file_text_open_append(prefix + "_tlcensus.txt");
@@ -61,7 +110,7 @@ namespace CppProject
 				{
 					file_text_write_string(censusFile, "i=" + string(i) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " depth=" + string(idVar(tl, depth)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " mat=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
 					StringType lowerName = string_lower(idVar(tl, name));
-					if (string_pos("eyelid", lowerName) > IntType(0) || string_pos("pupil", lowerName) > IntType(0) || tl == IntType(143559) || tl == IntType(143565))
+					if (string_pos("eyelid", lowerName) > IntType(0) || string_pos("pupil", lowerName) > IntType(0))
 					{
 						file_text_write_string(censusFile, " SCA=(" + string(sqrt(idMat(tl, matrix_render).Real(IntType(0)) * idMat(tl, matrix_render).Real(IntType(0)) + idMat(tl, matrix_render).Real(IntType(1)) * idMat(tl, matrix_render).Real(IntType(1)) + idMat(tl, matrix_render).Real(IntType(2)) * idMat(tl, matrix_render).Real(IntType(2)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(4)) * idMat(tl, matrix_render).Real(IntType(4)) + idMat(tl, matrix_render).Real(IntType(5)) * idMat(tl, matrix_render).Real(IntType(5)) + idMat(tl, matrix_render).Real(IntType(6)) * idMat(tl, matrix_render).Real(IntType(6)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(8)) * idMat(tl, matrix_render).Real(IntType(8)) + idMat(tl, matrix_render).Real(IntType(9)) * idMat(tl, matrix_render).Real(IntType(9)) + idMat(tl, matrix_render).Real(IntType(10)) * idMat(tl, matrix_render).Real(IntType(10)))) + ")" + " localSCA=(" + string(idVar(tl, value).Value(e_value_SCA_X)) + "," + string(idVar(tl, value).Value(e_value_SCA_Y)) + "," + string(idVar(tl, value).Value(e_value_SCA_Z)) + ")");
 					}
@@ -69,6 +118,7 @@ namespace CppProject
 					file_text_close(censusFile);
 				}
 			}
+			// S71 DIAG: pupil/eye/ITEM visibility trace over the eye segment.
 			if (s_gmlFrame >= IntType(575) && s_gmlFrame <= IntType(595))
 			{
 				StringType nl71 = string_lower(idVar(tl, name));
@@ -94,7 +144,7 @@ namespace CppProject
 								cullReason = "hqlq";
 							}
 							else
-								if (idVar(tl, hide) > 0 && !global::render_hidden)
+								if (idVar(tl, hide) > 0 && !idVar(tl, render_hidden))
 								{
 									culled = IntType(1);
 									cullReason = "hide";
@@ -105,29 +155,31 @@ namespace CppProject
 										culled = IntType(1);
 										cullReason = "glow";
 									}
-							
-						
-					
-					
 					IntType diagFile = file_text_open_append(prefix + "_pupilvis.txt");
 					if (diagFile > IntType(0))
 					{
-						file_text_write_string(diagFile, "f" + string(s_gmlFrame) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " hide=" + string(idVar(tl, hide)) + " rh=" + string(global::render_hidden) + " hq=" + string(idVar(tl, hq_hiding)) + " lq=" + string(idVar(tl, lq_hiding)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " culled=" + string(culled) + " why=" + cullReason + " pos=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
+						file_text_write_string(diagFile, "f" + string(s_gmlFrame) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " hide=" + string(idVar(tl, hide)) + " rh=" + string(idVar(tl, render_hidden)) + " hq=" + string(idVar(tl, hq_hiding)) + " lq=" + string(idVar(tl, lq_hiding)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " culled=" + string(culled) + " why=" + cullReason + " pos=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
 						file_text_writeln(diagFile);
 						file_text_close(diagFile);
 					}
 				}
 			}
+			// S4k: native visibility culling (render_world_tl L22 + L71).
 			if (!idArr(tl, value_inherit).Value(e_value_VISIBLE))
 				continue;
 			if ((idArr(tl, value_inherit).Value(e_value_ALPHA) * IntType(1000)) == IntType(0))
 				continue;
+			// S4q: HQ/LQ hide flags (the export-only hiding layer).
 			if ((global::_app->exportmovie_high_quality > 0 && idVar(tl, hq_hiding) > 0) || (!(global::_app->exportmovie_high_quality > 0) && idVar(tl, lq_hiding) > 0))
 				continue;
-			if (idVar(tl, hide) > 0 && !global::render_hidden)
+			// S4u: the timeline eye toggle (hide=true tls never render).
+			if (idVar(tl, hide) > 0 && !idVar(tl, render_hidden))
 				continue;
+			// S56: glow objects with only_render_glow render ONLY in the
+			// COLOR_GLOW pass, never in the main color pass.
 			if (idVar(tl, glow) > 0 && idVar(tl, only_render_glow) > 0)
 				continue;
+			// S53c/S56: the whole per-tl draw state in ONE call + glow state.
 			RealType glowF = IntType(0);
 			if (idVar(tl, glow) > 0)
 				glowF = IntType(1);
@@ -138,12 +190,18 @@ namespace CppProject
 			lib_xr_bridge_set_draw_state_glow(glowF, onlyGlowF, idVar(tl, glow_texture), idArr(tl, value_inherit).Value(e_value_GLOW_COLOR));
 			VarType t = idVar(tl, type);
 			MatrixType m = idMat(tl, matrix_render);
+			// S4: per-frame texture lookup. BODYPART is keyed per SHAPE inside
+			// its vbuffer-map loop below; all other types by tl id here.
 			if (t != e_tl_type_BODYPART)
 				lib_xr_bridge_set_tex_for(tl);
 			switch ((IntType)t)
 			{
 				case e_tl_type_BODYPART:
 				{
+					// S4i: native per-shape chain (render_world_model_part
+					// L287-321), drawn in shape_list order (S56i: the map's
+					// hash order drew the eyes BEFORE the skin and the skin
+					// won the socket pixels - the pupils vanished).
 					if (ds_exists(idInt(tl, model_shape_vbuffer_map), ds_type_map))
 					{
 						IntType shapeCount = IntType(0);
@@ -156,30 +214,29 @@ namespace CppProject
 							if (vb != null_ && !vbuffer_is_empty(vb))
 							{
 								IntType sid = shape;
-								VarType sm = xr_bridge_shape_matrix_at(tl, sid, si);
-								MatrixType rm = matrix_multiply(sm, m);
-								VarType stm = xr_bridge_shape_tl_matrix(sid);
-								if (!is_undefined(stm))
-									rm = matrix_multiply(sm, stm);
+								MatrixType sm = xr_bridge_shape_matrix_at(tl, sid, si);
+								MatrixType rm = matrix_multiply(sm, m); // native order (render_world_model_part L290): shape-local placement FIRST, then world
+								// S72: the shape's own TL (if present in render_list)
+								// carries the keyframed placement - it REPLACES the
+								// static shape.matrix path (GML: rm = stm).
+								MatrixType stm;
+								if (xr_bridge_shape_tl_matrix(sid, stm))
+									rm = stm;
 								ArrType sflags = xr_bridge_shape_flags_at(tl, sid, si);
+								// S29+S35: per-shape tint/alpha (native L239-268).
 								VarType _bcol = idArr(tl, value_inherit).Value(e_value_RGB_MUL);
 								if (idVar(tl, temp) != null_ && idVar(idVar(tl, temp), model_use_blend_color) > 0)
 									_bcol = color_multiply(_bcol, idVar(idVar(tl, temp), model_blend_color));
-								RealType glowF = IntType(0);
-								if (idVar(tl, glow) > 0)
-									glowF = IntType(1);
-								RealType onlyGlowF = IntType(0);
-								if (idVar(tl, only_render_glow) > 0)
-									onlyGlowF = IntType(1);
 								lib_xr_bridge_set_draw_state(clamp(idArr(tl, value_inherit).Value(e_value_ALPHA) * sflags.Value(IntType(4)), IntType(0), IntType(1)), color_multiply(_bcol, sflags.Value(IntType(3))), idArr(tl, value_inherit).Value(e_value_MIX_COLOR), idArr(tl, value_inherit).Value(e_value_MIX_PERCENT), idArr(tl, value_inherit).Value(e_value_EMISSIVE));
 								lib_xr_bridge_set_draw_state_glow(glowF, onlyGlowF, idVar(tl, glow_texture), idArr(tl, value_inherit).Value(e_value_GLOW_COLOR));
 								if (global::_app->rs < IntType(3))
 								{
+									// S4j DIAG: matrix values at diag frame 900.
 									lib_xr_bridge_diag_m(IntType(0), tl, IntType(0), IntType(0), IntType(0), IntType(0), IntType(0), IntType(0), IntType(0), IntType(0));
 									lib_xr_bridge_diag_m(IntType(1), global::_app->rs, m.Real(IntType(0)), m.Real(IntType(1)), m.Real(IntType(2)), m.Real(IntType(3)), m.Real(IntType(4)), m.Real(IntType(5)), m.Real(IntType(6)), m.Real(IntType(7)));
 									lib_xr_bridge_diag_m(IntType(2), global::_app->rs, m.Real(IntType(8)), m.Real(IntType(9)), m.Real(IntType(10)), m.Real(IntType(11)), m.Real(IntType(12)), m.Real(IntType(13)), m.Real(IntType(14)), m.Real(IntType(15)));
-									lib_xr_bridge_diag_m(IntType(3), global::_app->rs, sm.Value(IntType(0)), sm.Value(IntType(1)), sm.Value(IntType(2)), sm.Value(IntType(3)), sm.Value(IntType(4)), sm.Value(IntType(5)), sm.Value(IntType(6)), sm.Value(IntType(7)));
-									lib_xr_bridge_diag_m(IntType(4), global::_app->rs, sm.Value(IntType(8)), sm.Value(IntType(9)), sm.Value(IntType(10)), sm.Value(IntType(11)), sm.Value(IntType(12)), sm.Value(IntType(13)), sm.Value(IntType(14)), sm.Value(IntType(15)));
+									lib_xr_bridge_diag_m(IntType(3), global::_app->rs, sm.Real(IntType(0)), sm.Real(IntType(1)), sm.Real(IntType(2)), sm.Real(IntType(3)), sm.Real(IntType(4)), sm.Real(IntType(5)), sm.Real(IntType(6)), sm.Real(IntType(7)));
+									lib_xr_bridge_diag_m(IntType(4), global::_app->rs, sm.Real(IntType(8)), sm.Real(IntType(9)), sm.Real(IntType(10)), sm.Real(IntType(11)), sm.Real(IntType(12)), sm.Real(IntType(13)), sm.Real(IntType(14)), sm.Real(IntType(15)));
 									lib_xr_bridge_diag_m(IntType(5), global::_app->rs, rm.Real(IntType(0)), rm.Real(IntType(1)), rm.Real(IntType(2)), rm.Real(IntType(3)), rm.Real(IntType(4)), rm.Real(IntType(5)), rm.Real(IntType(6)), rm.Real(IntType(7)));
 									lib_xr_bridge_diag_m(IntType(6), global::_app->rs, rm.Real(IntType(8)), rm.Real(IntType(9)), rm.Real(IntType(10)), rm.Real(IntType(11)), rm.Real(IntType(12)), rm.Real(IntType(13)), rm.Real(IntType(14)), rm.Real(IntType(15)));
 									lib_xr_bridge_diag_m(IntType(7), global::_app->rs, sflags.Value(IntType(0)), sflags.Value(IntType(1)), sflags.Value(IntType(2)), sid, IntType(0), IntType(0), IntType(0), IntType(0));
@@ -193,11 +250,11 @@ namespace CppProject
 										offz = ease("easeinoutquad", bt / bd) * IntType(2) - IntType(1);
 									else
 										offz = IntType(1) - ease("easeinoutquad", (bt - bd) / bd) * IntType(2);
-									
 									rm = matrix_multiply(rm, matrix_build(0.0, 0.0, offz, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0));
 								}
 								if (sflags.Value(IntType(0)) == IntType(1) && sflags.Value(IntType(2)))
 								{
+									// inline matrix_remove_rotation (strip rotation, keep scale)
 									RealType xs = sqrt(rm.Real(IntType(0)) * rm.Real(IntType(0)) + rm.Real(IntType(1)) * rm.Real(IntType(1)) + rm.Real(IntType(2)) * rm.Real(IntType(2)));
 									RealType ys = sqrt(rm.Real(IntType(4)) * rm.Real(IntType(4)) + rm.Real(IntType(5)) * rm.Real(IntType(5)) + rm.Real(IntType(6)) * rm.Real(IntType(6)));
 									RealType zs = sqrt(rm.Real(IntType(8)) * rm.Real(IntType(8)) + rm.Real(IntType(9)) * rm.Real(IntType(9)) + rm.Real(IntType(10)) * rm.Real(IntType(10)));
@@ -222,7 +279,7 @@ namespace CppProject
 					}
 					break;
 				}
-				
+
 				case e_tl_type_BLOCK:
 				{
 					if (idVar(tl, temp) == null_)
@@ -253,15 +310,12 @@ namespace CppProject
 									else
 										if (c >= e_block_vbuffer_LEAVES_OAK && c <= e_block_vbuffer_LEAVES_MANGROVE)
 											tint = tintFoliage;
-								
-							
-							
 							lib_xr_bridge_draw_vbuffer(vb, tint, IntType(0));
 						}
 					}
 					break;
 				}
-				
+
 				case e_tl_type_SCENERY:
 				{
 					if (idVar(tl, temp) == null_ || idVar(idVar(tl, temp), scenery) == null_)
@@ -281,7 +335,7 @@ namespace CppProject
 					}
 					break;
 				}
-				
+
 				case e_tl_type_MODEL:
 				{
 					if (idVar(tl, temp) == null_ || idVar(idVar(tl, temp), model) == null_)
@@ -299,6 +353,7 @@ namespace CppProject
 							lib_xr_bridge_draw_vbuffer(vb, -IntType(1), IntType(0));
 						}
 					}
+					// S4b: per-texture-name faces (native render_world_block_map).
 					if (idInt(idVar(idVar(tl, temp), model), model_block_map) != null_ && ds_exists(idInt(idVar(idVar(tl, temp), model), model_block_map), ds_type_map))
 					{
 						IntType mi = IntType(0);
@@ -314,16 +369,14 @@ namespace CppProject
 							mi++;
 							mk = ds_map_find_next(idInt(idVar(idVar(tl, temp), model), model_block_map), mk);
 						}
-						
 					}
 					break;
 				}
-				
+
 				case e_tl_type_ITEM:
 				{
-
-				// S77: the item's keyframed scale (the pupil = the vertical sliver)
-				lib_xr_bridge_set_item_scale(idVar(tl, value).Value(e_value_SCA_X), idVar(tl, value).Value(e_value_SCA_Y), idVar(tl, value).Value(e_value_SCA_Z));
+					// S56m DIAG: why do the Pupils Right/Left items never reach
+					// the draw queue? Log every ITEM tl's state at frames 598-602.
 					if (s_gmlFrame >= IntType(598) && s_gmlFrame <= IntType(602))
 					{
 						IntType df = file_text_open_append(prefix + "_itemdiag.txt");
@@ -334,6 +387,11 @@ namespace CppProject
 							file_text_close(df);
 						}
 					}
+					// S4h: replicate render_world_item transforms in native order.
+					// NOTE: the item's keyframed SCA flows through matrix_render
+					// (tl_update_matrix) - the old S77 set_item_scale side channel
+					// was removed (it applied the scale in the wrong frame with
+					// MI-axis order on Y-up columns and leaked across draws).
 					VarType vb = (idVar(tl, item_vbuffer) != null_ ? idVar(tl, item_vbuffer) : idVar(idVar(tl, temp), item_vbuffer));
 					MatrixType im = m;
 					VarType is3d = idVar(idVar(tl, temp), item_3d);
@@ -359,14 +417,13 @@ namespace CppProject
 							offz = ease("easeinoutquad", bt / bd) * IntType(2) - IntType(1);
 						else
 							offz = IntType(1) - ease("easeinoutquad", (bt - bd) / bd) * IntType(2);
-						
 						im = matrix_multiply(im, matrix_build(0.0, 0.0, offz, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0));
 					}
 					lib_xr_bridge_set_matrix(im.Real(IntType(0)), im.Real(IntType(1)), im.Real(IntType(2)), im.Real(IntType(3)), im.Real(IntType(4)), im.Real(IntType(5)), im.Real(IntType(6)), im.Real(IntType(7)), im.Real(IntType(8)), im.Real(IntType(9)), im.Real(IntType(10)), im.Real(IntType(11)), im.Real(IntType(12)), im.Real(IntType(13)), im.Real(IntType(14)), im.Real(IntType(15)));
 					lib_xr_bridge_draw_vbuffer(vb, -IntType(1), IntType(0));
 					break;
 				}
-				
+
 				case e_tl_type_TEXT:
 				{
 					MatrixType tm = m;
@@ -382,6 +439,8 @@ namespace CppProject
 						tm = matrix_multiply(matrix_build(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, tsca, 1.0, tsca), tm);
 					}
 					lib_xr_bridge_set_matrix(tm.Real(IntType(0)), tm.Real(IntType(1)), tm.Real(IntType(2)), tm.Real(IntType(3)), tm.Real(IntType(4)), tm.Real(IntType(5)), tm.Real(IntType(6)), tm.Real(IntType(7)), tm.Real(IntType(8)), tm.Real(IntType(9)), tm.Real(IntType(10)), tm.Real(IntType(11)), tm.Real(IntType(12)), tm.Real(IntType(13)), tm.Real(IntType(14)), tm.Real(IntType(15)));
+					// text_vbuffer/text_texture are [fill, outline] ARRAYS;
+					// native order: fill first, then the outline layer.
 					if (idVar(tl, text_vbuffer).Value(IntType(0)) != null_ && !vbuffer_is_empty(idVar(tl, text_vbuffer).Value(IntType(0))))
 					{
 						lib_xr_bridge_set_tex_for(-(tl * IntType(16) + IntType(1)));
@@ -394,18 +453,20 @@ namespace CppProject
 					}
 					break;
 				}
-				
+
 				case e_tl_type_PATH:
 				{
 					lib_xr_bridge_set_matrix(m.Real(IntType(0)), m.Real(IntType(1)), m.Real(IntType(2)), m.Real(IntType(3)), m.Real(IntType(4)), m.Real(IntType(5)), m.Real(IntType(6)), m.Real(IntType(7)), m.Real(IntType(8)), m.Real(IntType(9)), m.Real(IntType(10)), m.Real(IntType(11)), m.Real(IntType(12)), m.Real(IntType(13)), m.Real(IntType(14)), m.Real(IntType(15)));
 					lib_xr_bridge_draw_vbuffer(idVar(tl, path_vbuffer), -IntType(1), IntType(0));
 					break;
 				}
-				
+
 				default:
 				{
 					if (idVar(tl, temp) != null_ && !is_undefined(idVar(idVar(tl, temp), shape_vbuffer)))
 					{
+						// S4h: render_world_shape applies face_camera ONLY for
+						// SURFACE shapes (cubes/cylinders ignore it).
 						if (idVar(idVar(tl, temp), type) == e_temp_type_SURFACE && idVar(idVar(tl, temp), shape_face_camera) > 0)
 						{
 							RealType srotx = -point_zdirection(m.Real(IntType(12)), m.Real(IntType(13)), m.Real(IntType(14)), global::proj_from.Real(X_), global::proj_from.Real(Y_), global::proj_from.Real(Z_));
@@ -418,79 +479,269 @@ namespace CppProject
 					break;
 				}
 			}
-			
+
 		}
+		if (profOn) { s_profDraw += current_time() - pt; pt = current_time(); }
 		VarType ms = lib_xr_bridge_end_frame();
+		if (profOn) { s_profEnd += current_time() - pt; pt = current_time(); }
 		global::_app->xr_bridge_did_render = (ms > IntType(0));
+		if (profOn)
+		{
+			s_profN += IntType(1);
+			if (mod(s_profN, IntType(60)) == IntType(0))
+			{
+				log({ "xrprof n=" + string(s_profN) + " text=" + string(s_profText) + " reg=" + string(s_profReg) + " draw=" + string(s_profDraw) + " end=" + string(s_profEnd) });
+				s_profText = IntType(0);
+				s_profReg = IntType(0);
+				s_profDraw = IntType(0);
+				s_profEnd = IntType(0);
+			}
+		}
 		return global::_app->xr_bridge_did_render;
 	}
 
-	VarType xr_bridge_shape_matrix_arr(IntType tl, VarType shapeId)
+	// S52c: O(1) shape matrix lookup (GML xr_bridge_shape_matrix_at).
+	// Returns shape_list[si] when its instance id matches sid; identity when
+	// the part/shape/matrix is absent.
+	static MatrixType xr_bridge_shape_matrix_at(const VarType& tl, const VarType& sid, const VarType& si)
 	{
-		ArrType ident = ArrType::From({ IntType(1), IntType(0), IntType(0), IntType(0), IntType(0), IntType(1), IntType(0), IntType(0), IntType(0), IntType(0), IntType(1), IntType(0), IntType(0), IntType(0), IntType(0), IntType(1) });
 		if (idVar(tl, model_part) == null_)
-			return ident;
+			return Matrix::Identity();
 		if (ds_exists(idInt(idVar(tl, model_part), shape_list), ds_type_list))
 		{
-			for (IntType s = IntType(0); s < ds_list_size(idInt(idVar(tl, model_part), shape_list)); s++)
+			VarType list = idVar(idVar(tl, model_part), shape_list);
+			IntType n = ds_list_size(list);
+			if (si >= IntType(0) && si < n)
 			{
-				VarType shape = DsList(idInt(idVar(tl, model_part), shape_list)).Value(s);
-				if (shape == shapeId && !is_undefined(ObjType(obj_model_shape, shape)->matrix))
-					return ObjType(obj_model_shape, shape)->matrix;
+				VarType shape = DsList(list).Value(si);
+				if (shape == sid && !is_undefined(idVar(shape, matrix)))
+					return idVar(shape, matrix);
 			}
 		}
-		return ident;
+		return Matrix::Identity();
 	}
 
-	ArrType xr_bridge_shape_flags(IntType tl, VarType shapeId)
+	// S72: the shape's own TL world matrix (native-composed, carries the TL's
+	// keyframed POS/ROT/SCA - the eyelids' paper-thin SCA_Y=0.0001 lives
+	// here). Scans render_list for the TL with instance id == sid and an
+	// "Eyelid" name (minimal blast radius); false = no such TL.
+	static bool xr_bridge_shape_tl_matrix(const VarType& sid, MatrixType& out)
+	{
+		IntType n = ds_list_size(global::render_list);
+		for (IntType i = IntType(0); i < n; i++)
+		{
+			VarType t = DsList(global::render_list).Value(i);
+			if (t == sid && string_pos("Eyelid", idVar(t, name)) > IntType(0))
+			{
+				out = idMat(t, matrix_render);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// S4i DIAG helper: per-shape flags for the native transform chain.
+	// [found, item_bounce, face_camera, color_blend, color_alpha].
+	static ArrType xr_bridge_shape_flags_at(const VarType& tl, const VarType& sid, const VarType& si)
 	{
 		ArrType res = ArrType::From({ IntType(0), IntType(0), IntType(0), c_white, IntType(1) });
 		if (idVar(tl, model_part) == null_)
 			return res;
 		if (ds_exists(idInt(idVar(tl, model_part), shape_list), ds_type_list))
 		{
-			for (IntType s = IntType(0); s < ds_list_size(idInt(idVar(tl, model_part), shape_list)); s++)
+			VarType list = idVar(idVar(tl, model_part), shape_list);
+			IntType n = ds_list_size(list);
+			if (si >= IntType(0) && si < n)
 			{
-				VarType shape = DsList(idInt(idVar(tl, model_part), shape_list)).Value(s);
-				if (shape == shapeId)
+				VarType shape = DsList(list).Value(si);
+				if (shape == sid)
 				{
-					res[IntType(0)] = IntType(1);
-					res[IntType(1)] = ObjType(obj_model_shape, shape)->item_bounce;
-					res[IntType(2)] = ObjType(obj_model_shape, shape)->face_camera;
-					res[IntType(3)] = ObjType(obj_model_shape, shape)->color_blend;
-					res[IntType(4)] = ObjType(obj_model_shape, shape)->color_alpha;
-					return res;
+					res[0] = IntType(1);
+					res[1] = idVar(shape, item_bounce);
+					res[2] = idVar(shape, face_camera);
+					res[3] = idVar(shape, color_blend);
+					res[4] = idVar(shape, color_alpha);
 				}
 			}
 		}
 		return res;
 	}
 
-	VarType xr_bridge_shape_matrix_at(VarType tl, IntType sid, IntType si)
+	// ==== S4b: per-frame per-type texture registration (GML L619-800) ====
+	// Resolves each tl's texture exactly like the native render pass and
+	// registers it into the DLL's per-item map. Paged sprites register page +
+	// uvRect (loader-side); standalone sprites their own texture; ITEM sheets
+	// register the source PNG (S56w - the GM mirror is blank in the
+	// integration, so every capture route produced white = the white pupils).
+	static void xr_bridge_register_textures(ScopeAny self)
 	{
-		ArrType ident = ArrType::From({ IntType(1), IntType(0), IntType(0), IntType(0), IntType(0), IntType(1), IntType(0), IntType(0), IntType(0), IntType(0), IntType(1), IntType(0), IntType(0), IntType(0), IntType(0), IntType(1) });
-		if (idVar(tl, model_part) == null_)
-			return ident;
-		if (!ds_exists(idInt(idVar(tl, model_part), shape_list), ds_type_list))
-			return ident;
-		if (si >= IntType(0) && si < ds_list_size(idInt(idVar(tl, model_part), shape_list)))
+		for (IntType ri = IntType(0); ri < ds_list_size(global::render_list); ri++)
 		{
-			VarType shape = DsList(idInt(idVar(tl, model_part), shape_list)).Value(si);
-			if (shape == sid && !is_undefined(ObjType(obj_model_shape, shape)->matrix))
-				return ObjType(obj_model_shape, shape)->matrix;
+			VarType rtl = DsList(global::render_list).Value(ri);
+			if (rtl == global::_app->timeline_camera)
+				continue;
+			VarType rt = idVar(rtl, type);
+			if (rt == e_tl_type_BODYPART)
+			{
+				if (idVar(rtl, model_part) != null_ && ds_exists(idInt(idVar(rtl, model_part), shape_list), ds_type_list))
+				{
+					VarType mptex = idVar(rtl, model_part_shape_tex);
+					if (mptex != null_ && !is_undefined(mptex))
+					{
+						VarType shlist = idInt(idVar(rtl, model_part), shape_list);
+						IntType shapeCount = ds_list_size(shlist);
+						for (IntType rs2 = IntType(0); rs2 < shapeCount; rs2++)
+						{
+							VarType shapeH = DsList(shlist).Value(rs2);
+							VarType rspr = mptex[rs2];
+							if (rspr > IntType(0) && sprite_exists(rspr))
+								lib_xr_bridge_reg_shape(shapeH, rspr);
+							// S4c DIAG: per-shape vbuffer state (DLL-side, frame 900).
+							RealType dvb = -IntType(1);
+							RealType dst = IntType(0);
+							if (ds_exists(idInt(rtl, model_shape_vbuffer_map), ds_type_map))
+							{
+								VarType dmv = DsMap(idInt(rtl, model_shape_vbuffer_map)).Value(string(shapeH));
+								if (!is_undefined(dmv))
+								{
+									if (dmv == null_)
+										dst = IntType(1);
+									else
+										if (vbuffer_is_empty(dmv))
+											dst = IntType(2);
+										else
+										{
+											dst = IntType(3);
+											dvb = dmv;
+										}
+								}
+							}
+							lib_xr_bridge_diag_shape(rtl, rs2, dvb, dst);
+						}
+					}
+				}
+			}
+			else
+				if (rt == e_tl_type_BLOCK || rt == e_tl_type_SCENERY)
+				{
+					VarType bres = idVar(rtl, render_res_diffuse);
+					if (bres == null_ || !res_is_ready(bres))
+						bres = global::mc_res;
+					VarType bspr = idVar(bres, block_sheet_texture);
+					if (bspr > IntType(0) && sprite_exists(bspr))
+						lib_xr_bridge_reg_shape(rtl, bspr);
+				}
+				else
+					if (rt == e_tl_type_ITEM)
+					{
+						VarType ires = idVar(rtl, item_res);
+						if (ires == null_ || !res_is_ready(ires))
+							ires = global::mc_res;
+						if (idVar(ires, item_sheet_texture) != null_)
+						{
+							// S56w: register the item sheet DIRECTLY FROM ITS PNG
+							// FILE (the GM texture-page mirror is blank). S56y:
+							// ITEM_SLOT lives in the tl's OWN value array.
+							RealType slot = idVar(rtl, value).Value(e_value_ITEM_SLOT);
+							if (slot <= IntType(0))
+								slot = idArr(rtl, value_inherit).Value(e_value_ITEM_SLOT);
+							if (slot < IntType(0))
+								slot = IntType(0);
+							RealType gwid = IntType(16);
+							RealType ghei = IntType(16);
+							if (!is_undefined(idVar(ires, item_sheet_size)))
+							{
+								if (array_length(VarType::CreateRef(idVar(ires, item_sheet_size))) >= IntType(2))
+								{
+									gwid = idVar(ires, item_sheet_size).Value(IntType(0));
+									ghei = idVar(ires, item_sheet_size).Value(IntType(1));
+								}
+							}
+							RealType col = mod(slot, gwid);
+							RealType row = RealType((IntType)slot / (IntType)gwid);
+							// S57 cell-crop: the INVERSE rect (-col, -row, gwid,
+							// ghei) maps the sheet-relative cell UVs onto [0,1]
+							// of the uploaded sheet at the design cell.
+							BoolType ok = lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), -col, -row, gwid, ghei);
+							if (!ok)
+							{
+								VarType ispr = idVar(ires, item_sheet_texture);
+								if (ispr > IntType(0) && sprite_exists(ispr))
+									lib_xr_bridge_reg_shape(rtl, ispr);
+							}
+						}
+						else
+						{
+							VarType ispr = idVar(ires, texture);
+							if (ispr > IntType(0) && sprite_exists(ispr))
+								lib_xr_bridge_reg_shape_force(rtl, ispr);
+						}
+					}
+					else
+						if (rt == e_tl_type_TEXT)
+						{
+							// S32: text textures are fresh sprites per render -
+							// force-upload (the S30 texture-id detour resolved
+							// garbage = blank paper).
+							for (IntType ti = IntType(0); ti < IntType(2); ti++)
+							{
+								VarType tspr = idVar(rtl, text_texture).Value(ti);
+								if (tspr > IntType(0) && sprite_exists(tspr))
+									lib_xr_bridge_reg_shape_force(-(rtl * IntType(16) + IntType(1) + ti), tspr);
+							}
+						}
+						else
+							if (rt == e_tl_type_MODEL)
+							{
+								if (idVar(rtl, temp) != null_ && idVar(idVar(rtl, temp), model) != null_)
+								{
+									VarType mres = idArr(rtl, value_inherit).Value(e_value_TEXTURE_OBJ);
+									if (mres == null_)
+										mres = idVar(idVar(rtl, temp), model_tex);
+									if (mres == null_ || idVar(mres, block_sheet_texture) == null_)
+										mres = global::mc_res;
+									VarType mspr = idVar(mres, block_sheet_texture);
+									if (mspr > IntType(0) && sprite_exists(mspr))
+										lib_xr_bridge_reg_shape(rtl, mspr);
+									if (idInt(idVar(idVar(rtl, temp), model), model_block_map) != null_ && ds_exists(idInt(idVar(idVar(rtl, temp), model), model_block_map), ds_type_map))
+									{
+										IntType mi = IntType(0);
+										VarType mk = ds_map_find_first(idInt(idVar(idVar(rtl, temp), model), model_block_map));
+										while (!is_undefined(mk) && mi < IntType(12))
+										{
+											VarType mtex = -IntType(1);
+											withOne (Object, mres, self->id)
+												mtex = res_get_model_texture(self, mk);
+											if (mtex > IntType(0) && sprite_exists(mtex))
+												lib_xr_bridge_reg_shape(-(rtl * IntType(16) + IntType(3) + mi), mtex);
+											mi++;
+											mk = ds_map_find_next(idInt(idVar(idVar(rtl, temp), model), model_block_map), mk);
+										}
+									}
+								}
+							}
+							else
+								if (rt == e_tl_type_PATH)
+								{
+									VarType ptex = ID_spr_shape;
+									if (idArr(rtl, value_inherit).Value(e_value_TEXTURE_OBJ) != null_)
+										ptex = idVar(idArr(rtl, value_inherit).Value(e_value_TEXTURE_OBJ), texture);
+									if (ptex > IntType(0) && sprite_exists(ptex))
+										lib_xr_bridge_reg_shape(rtl, ptex);
+								}
+								else
+								{
+									// Shapes (cube/cylinder/...): native default case.
+									if (idVar(rtl, temp) != null_)
+									{
+										VarType stexobj = idArr(rtl, value_inherit).Value(e_value_TEXTURE_OBJ);
+										VarType stex = -IntType(1);
+										withOne (Object, idVar(rtl, temp), self->id)
+											stex = temp_get_shape_tex(temp_get_shape_texobj(self, stexobj));
+										if (stex > IntType(0) && sprite_exists(stex))
+											lib_xr_bridge_reg_shape(rtl, stex);
+									}
+								}
 		}
-		return ident;
 	}
-
-	VarType xr_bridge_shape_tl_matrix(IntType sid)
-	{
-		IntType n = ds_list_size(global::render_list);
-		StringType sidStr = string(sid);
-		for (IntType i = IntType(0); i < n; i++)
-		{
-			VarType t = DsList(global::render_list).Value(i);
-			if (string(t) == sidStr && string_pos("Eyelid", idVar(t, name)) > IntType(0))
-				return idMat(t, matrix_render);
-		}
-		return VarType();
-	}
+}

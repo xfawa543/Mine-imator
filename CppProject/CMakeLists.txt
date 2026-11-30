@@ -182,6 +182,17 @@ if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
 endif()
 include("${CPPGEN_ASSET_MANIFEST}")
 
+# S78 GML FREEZE: Generated/ is committed source and the build's single
+# source of truth. CppGen's script conversion runs ONLY with
+# -DCPPGEN_REGEN=ON (it requires the GmProject inventory and REWRITES the
+# Generated/ tree, wiping hand-maintained edits - the bridge hook in
+# Scripts30.cpp, the Scripts.hpp declarations, Assets.cpp registrations).
+# The assets manifest above always refreshes: it only (re)writes
+# Assets.cmake and never touches the converted scripts.
+# See xr_backend/HANDOVER.md "GML freeze".
+set(CPPGEN_REGEN "OFF" CACHE BOOL "Re-run the CppGen script conversion (wipes hand edits in Generated/)")
+
+if(CPPGEN_REGEN)
 # Perform conversion of modified scripts
 execute_process(
 	COMMAND "${CPPGEN_EXE}" "${REPO_DIR}" "${CPPGEN_DIR}/gml.json"
@@ -195,9 +206,11 @@ if(NOT CPPGEN_BUILD_RESULT EQUAL 0)
 		"CppGen failed while refreshing generated sources (exit ${CPPGEN_BUILD_RESULT}).\n"
 		"${CPPGEN_BUILD_OUTPUT}${CPPGEN_BUILD_ERROR}")
 endif()
+endif()
 
 # Updating a GameMaker file runs CppGen without reconfiguring CMake
 set(CPPGEN_BUILD_STAMP "${CMAKE_CURRENT_BINARY_DIR}/CppGen.stamp")
+if(CPPGEN_REGEN)
 add_custom_command(
 	OUTPUT "${CPPGEN_BUILD_STAMP}"
 	COMMAND "${CPPGEN_EXE}" "${REPO_DIR}" "${CPPGEN_DIR}/gml.json"
@@ -208,6 +221,10 @@ add_custom_command(
 	COMMENT "Running CppGen"
 	VERBATIM
 )
+else()
+	# Frozen path: no CppGen rule - provide the stamp the target expects.
+	file(WRITE "${CPPGEN_BUILD_STAMP}" "frozen\n")
+endif()
 
 # Reconstruct GameMaker folder hierarchy
 function(add_gm_manifest_entries CATEGORY ENTRIES_VARIABLE FILES_VARIABLE RESOURCE_ENTRIES_VARIABLE ALIASES_VARIABLE)

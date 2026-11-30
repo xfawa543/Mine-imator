@@ -641,6 +641,36 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			s_regTex((uint64_t)(IntType)shapeId, key);
 		return 1;
 	}
+	// S56w/S57: register an item sheet DIRECTLY from its PNG file. The GM
+	// texture-page mirror of the sheet is blank in the integration, so every
+	// sprite-capture route produced white (the pupils rendered as a white
+	// quad over the white eyeball). The rect is the INVERSE cell rect
+	// (-col, -row, gwid, ghei): the dll's uv bake (-col + raw*gwid) maps the
+	// sheet-relative cell UVs onto [0,1] of the uploaded sheet. Re-uploads
+	// every frame; the dll's S42 content-hash dedup makes an unchanged
+	// upload a hash check only.
+	RealType lib_xr_bridge_reg_png(RealType shapeId, StringType filename, RealType ux, RealType uy, RealType uw, RealType uh)
+	{
+		if (!s_texUp || !s_regTex2)
+			return 0;
+		QImage img((QString)filename);
+		if (img.isNull())
+			return 0;
+		if (img.format() != QImage::Format_RGBA8888)
+			img = img.convertToFormat(QImage::Format_RGBA8888);
+		// Stable content key: FNV-1a of the path (stable across frames, so
+		// the dll-side dedup sees the same key every registration).
+		const std::string pathStr = ((QString)filename).toStdString();
+		uint64_t key = 1469598103934665603ULL;
+		for (char ch : pathStr)
+		{
+			key ^= (uint64_t)(uint8_t)ch;
+			key *= 1099511628211ULL;
+		}
+		XrUploadQImage(img, key);
+		s_regTex2((uint64_t)(IntType)shapeId, key, (double)ux, (double)uy, (double)uw, (double)uh);
+		return 1;
+	}
 	// S30: register a GM TEXTURE id (not a sprite!). MI's text lives in
 	// texture_surface(surf) results - texture ids, freshly created on every
 	// text change (the old one is texture_free'd). FindSprite() on a texture

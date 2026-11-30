@@ -241,8 +241,17 @@ namespace CppProject
 		if (noPos && !noRot && noScale)
 			return Matrix::Rotation(rotX, rotY, rotZ).GetTransposed();
 
-		return (Matrix::Scale(scaleX, scaleY, scaleZ) *
-			   Matrix::Rotation(rotX, rotY, rotZ)).GetTransposed() *
+		// GameMaker T*R*S semantics: the keyframe scale applies to the RAW
+		// MESH axes FIRST, then rotation, then translation. The old
+		// (S*R)^T*T composed as T*S*R^T - the scale landed on the
+		// POST-ROTATION axes, which broke every anisotropic keyframe scale
+		// on a rotated tl (the pupil's SCA_Y=32.4 vertical slit rendered as
+		// a horizontal bar; the eyelids' paper-thin SCA_Y=0.0001 flattened
+		// along the wrong axis = full-size black bars over the eyes).
+		// Uniform scales and unrotated tls are unaffected (S and R commute
+		// / identity), which is why the rest of the game always looked fine.
+		return Matrix::Scale(scaleX, scaleY, scaleZ) *
+			   Matrix::Rotation(rotX, rotY, rotZ).GetTransposed() *
 			   Matrix::Translation(posX, posY, posZ);
 	}
 
