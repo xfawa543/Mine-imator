@@ -174,7 +174,7 @@ namespace CppProject
 			if ((global::_app->exportmovie_high_quality > 0 && idVar(tl, hq_hiding) > 0) || (!(global::_app->exportmovie_high_quality > 0) && idVar(tl, lq_hiding) > 0))
 				continue;
 			// S4u: the timeline eye toggle (hide=true tls never render).
-			if (idVar(tl, hide) > 0 && !idVar(tl, render_hidden))
+			if (idVar(tl, hide) > 0 && !global::render_hidden)
 				continue;
 			// S56: glow objects with only_render_glow render ONLY in the
 			// COLOR_GLOW pass, never in the main color pass.
