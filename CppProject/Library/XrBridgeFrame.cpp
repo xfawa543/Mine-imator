@@ -1,6 +1,8 @@
-// XrBridgeFrame.cpp - S75: the bridge frame logic PROMOTED to hand-maintained C++.
-// Extracted verbatim from the CppGen output of xr_bridge_frame.gml with STR(n)
-// inlined. Edit HERE - CppGen no longer owns this code (the .gml is deleted).
+// XrBridgeFrame.cpp - the bridge frame logic, promoted to hand-maintained C++.
+// Extracted from the CppGen output of xr_bridge_frame.gml with string
+// references inlined. Edit HERE - CppGen no longer owns this code (the .gml
+// is deleted). The C++ hook that calls xr_bridge_frame() lives in
+// Generated/Scripts73.cpp (re-insert it there after any full CppGen run).
 #include "Generated/Scripts.hpp"
 namespace CppProject
 {
@@ -8,7 +10,12 @@ namespace CppProject
 	{
 		if (!is_cpp())
 		{
-			global::_app->xr_bridge_did_render = false;
+	// S77: the bridge's own state as file statics (the app fields were
+	// dropped by CppGen when xr_bridge_frame.gml was deleted)
+	static bool s_bridgeReady = false;
+	static int s_gmlFrame = 0;
+	static VarType s_itemSheetCap;
+	static VarType s_itemSheetReg;			global::_app->xr_bridge_did_render = false;
 			return IntType(0);
 		}
 		StringType prefix = environment_get_variable("XR_BRIDGE");
@@ -17,21 +24,21 @@ namespace CppProject
 			global::_app->xr_bridge_did_render = false;
 			return IntType(0);
 		}
-		global::_app->xr_gml_frame += IntType(1);
-		if (global::_app->xr_bridge_ready != IntType(1))
+		s_gmlFrame += IntType(1);
+		if (s_bridgeReady != IntType(1))
 		{
 			VarType r = lib_xr_bridge_init(global::_app->project_video_width, global::_app->project_video_height, prefix);
 			if (r <= IntType(0))
 			{
 				log({ "XR bridge init failed" });
-				global::_app->xr_bridge_ready = IntType(0);
+				s_bridgeReady = IntType(0);
 				global::_app->xr_bridge_did_render = false;
 				return IntType(0);
 			}
-			global::_app->xr_bridge_ready = IntType(1);
+			s_bridgeReady = IntType(1);
 			log({ "XR bridge init ok", string(global::_app->project_video_width) + "x" + string(global::_app->project_video_height) });
-			global::_app->xr_item_sheet_cap = ds_map_create();
-			global::_app->xr_item_sheet_reg = ds_map_create();
+			s_itemSheetCap = ds_map_create();
+			s_itemSheetReg = ds_map_create();
 			lib_xr_bridge_auto_tex();
 		}
 		BoolType profOn = (environment_get_variable("XR_FRAME_PROF") == "1");
@@ -47,67 +54,67 @@ namespace CppProject
 			VarType tl = DsList(global::render_list).Value(i);
 			if (tl == global::_app->timeline_camera)
 				continue;
-			if (global::_app->xr_gml_frame == IntType(600))
+			if (s_gmlFrame == IntType(600))
 			{
-				IntType df2 = file_text_open_append(prefix + "_tlcensus.txt");
-				if (df2 > IntType(0))
+				IntType censusFile = file_text_open_append(prefix + "_tlcensus.txt");
+				if (censusFile > IntType(0))
 				{
-					file_text_write_string(df2, "i=" + string(i) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " depth=" + string(idVar(tl, depth)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " mat=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
-					StringType nl73 = string_lower(idVar(tl, name));
-					if (string_pos("eyelid", nl73) > IntType(0) || string_pos("pupil", nl73) > IntType(0) || tl == IntType(143559) || tl == IntType(143565))
+					file_text_write_string(censusFile, "i=" + string(i) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " depth=" + string(idVar(tl, depth)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " mat=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
+					StringType lowerName = string_lower(idVar(tl, name));
+					if (string_pos("eyelid", lowerName) > IntType(0) || string_pos("pupil", lowerName) > IntType(0) || tl == IntType(143559) || tl == IntType(143565))
 					{
-						file_text_write_string(df2, " SCA=(" + string(sqrt(idMat(tl, matrix_render).Real(IntType(0)) * idMat(tl, matrix_render).Real(IntType(0)) + idMat(tl, matrix_render).Real(IntType(1)) * idMat(tl, matrix_render).Real(IntType(1)) + idMat(tl, matrix_render).Real(IntType(2)) * idMat(tl, matrix_render).Real(IntType(2)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(4)) * idMat(tl, matrix_render).Real(IntType(4)) + idMat(tl, matrix_render).Real(IntType(5)) * idMat(tl, matrix_render).Real(IntType(5)) + idMat(tl, matrix_render).Real(IntType(6)) * idMat(tl, matrix_render).Real(IntType(6)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(8)) * idMat(tl, matrix_render).Real(IntType(8)) + idMat(tl, matrix_render).Real(IntType(9)) * idMat(tl, matrix_render).Real(IntType(9)) + idMat(tl, matrix_render).Real(IntType(10)) * idMat(tl, matrix_render).Real(IntType(10)))) + ")" + " localSCA=(" + string(idVar(tl, value).Value(e_value_SCA_X)) + "," + string(idVar(tl, value).Value(e_value_SCA_Y)) + "," + string(idVar(tl, value).Value(e_value_SCA_Z)) + ")");
+						file_text_write_string(censusFile, " SCA=(" + string(sqrt(idMat(tl, matrix_render).Real(IntType(0)) * idMat(tl, matrix_render).Real(IntType(0)) + idMat(tl, matrix_render).Real(IntType(1)) * idMat(tl, matrix_render).Real(IntType(1)) + idMat(tl, matrix_render).Real(IntType(2)) * idMat(tl, matrix_render).Real(IntType(2)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(4)) * idMat(tl, matrix_render).Real(IntType(4)) + idMat(tl, matrix_render).Real(IntType(5)) * idMat(tl, matrix_render).Real(IntType(5)) + idMat(tl, matrix_render).Real(IntType(6)) * idMat(tl, matrix_render).Real(IntType(6)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(8)) * idMat(tl, matrix_render).Real(IntType(8)) + idMat(tl, matrix_render).Real(IntType(9)) * idMat(tl, matrix_render).Real(IntType(9)) + idMat(tl, matrix_render).Real(IntType(10)) * idMat(tl, matrix_render).Real(IntType(10)))) + ")" + " localSCA=(" + string(idVar(tl, value).Value(e_value_SCA_X)) + "," + string(idVar(tl, value).Value(e_value_SCA_Y)) + "," + string(idVar(tl, value).Value(e_value_SCA_Z)) + ")");
 					}
-					file_text_writeln(df2);
-					file_text_close(df2);
+					file_text_writeln(censusFile);
+					file_text_close(censusFile);
 				}
 			}
-			if (global::_app->xr_gml_frame >= IntType(575) && global::_app->xr_gml_frame <= IntType(595))
+			if (s_gmlFrame >= IntType(575) && s_gmlFrame <= IntType(595))
 			{
 				StringType nl71 = string_lower(idVar(tl, name));
 				if (string_pos("pupil", nl71) > IntType(0) || string_pos("eye", nl71) > IntType(0) || idVar(tl, type) == e_tl_type_ITEM)
 				{
-					RealType culled71 = IntType(0);
-					StringType why71 = "-";
+					RealType culled = IntType(0);
+					StringType cullReason = "-";
 					if (!idArr(tl, value_inherit).Value(e_value_VISIBLE))
 					{
-						culled71 = IntType(1);
-						why71 = "vis";
+						culled = IntType(1);
+						cullReason = "vis";
 					}
 					else
 						if ((idArr(tl, value_inherit).Value(e_value_ALPHA) * IntType(1000)) == IntType(0))
 						{
-							culled71 = IntType(1);
-							why71 = "alpha";
+							culled = IntType(1);
+							cullReason = "alpha";
 						}
 						else
 							if ((global::_app->exportmovie_high_quality > 0 && idVar(tl, hq_hiding) > 0) || (!(global::_app->exportmovie_high_quality > 0) && idVar(tl, lq_hiding) > 0))
 							{
-								culled71 = IntType(1);
-								why71 = "hqlq";
+								culled = IntType(1);
+								cullReason = "hqlq";
 							}
 							else
 								if (idVar(tl, hide) > 0 && !global::render_hidden)
 								{
-									culled71 = IntType(1);
-									why71 = "hide";
+									culled = IntType(1);
+									cullReason = "hide";
 								}
 								else
 									if (idVar(tl, glow) > 0 && idVar(tl, only_render_glow) > 0)
 									{
-										culled71 = IntType(1);
-										why71 = "glow";
+										culled = IntType(1);
+										cullReason = "glow";
 									}
 							
 						
 					
 					
-					IntType df71 = file_text_open_append(prefix + "_pupilvis.txt");
-					if (df71 > IntType(0))
+					IntType diagFile = file_text_open_append(prefix + "_pupilvis.txt");
+					if (diagFile > IntType(0))
 					{
-						file_text_write_string(df71, "f" + string(global::_app->xr_gml_frame) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " hide=" + string(idVar(tl, hide)) + " rh=" + string(global::render_hidden) + " hq=" + string(idVar(tl, hq_hiding)) + " lq=" + string(idVar(tl, lq_hiding)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " culled=" + string(culled71) + " why=" + why71 + " pos=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
-						file_text_writeln(df71);
-						file_text_close(df71);
+						file_text_write_string(diagFile, "f" + string(s_gmlFrame) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " hide=" + string(idVar(tl, hide)) + " rh=" + string(global::render_hidden) + " hq=" + string(idVar(tl, hq_hiding)) + " lq=" + string(idVar(tl, lq_hiding)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " culled=" + string(culled) + " why=" + cullReason + " pos=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
+						file_text_writeln(diagFile);
+						file_text_close(diagFile);
 					}
 				}
 			}
@@ -314,12 +321,15 @@ namespace CppProject
 				
 				case e_tl_type_ITEM:
 				{
-					if (global::_app->xr_gml_frame >= IntType(598) && global::_app->xr_gml_frame <= IntType(602))
+
+				// S77: the item's keyframed scale (the pupil = the vertical sliver)
+				lib_xr_bridge_set_item_scale(idVar(tl, value).Value(e_value_SCA_X), idVar(tl, value).Value(e_value_SCA_Y), idVar(tl, value).Value(e_value_SCA_Z));
+					if (s_gmlFrame >= IntType(598) && s_gmlFrame <= IntType(602))
 					{
 						IntType df = file_text_open_append(prefix + "_itemdiag.txt");
 						if (df > IntType(0))
 						{
-							file_text_write_string(df, "f" + string(global::_app->xr_gml_frame) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " ivb=" + string(idVar(tl, item_vbuffer) != null_) + " temp=" + string(idVar(tl, temp) != null_) + " tvb=" + string(idVar(tl, temp) != null_ && idVar(idVar(tl, temp), item_vbuffer) != null_) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " mat=(" + string(m.Real(IntType(12))) + "," + string(m.Real(IntType(13))) + "," + string(m.Real(IntType(14))) + ")");
+							file_text_write_string(df, "f" + string(s_gmlFrame) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " ivb=" + string(idVar(tl, item_vbuffer) != null_) + " temp=" + string(idVar(tl, temp) != null_) + " tvb=" + string(idVar(tl, temp) != null_ && idVar(idVar(tl, temp), item_vbuffer) != null_) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " mat=(" + string(m.Real(IntType(12))) + "," + string(m.Real(IntType(13))) + "," + string(m.Real(IntType(14))) + ")");
 							file_text_writeln(df);
 							file_text_close(df);
 						}
