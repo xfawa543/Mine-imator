@@ -54,7 +54,8 @@ function export_update()
 			// MI's resource-ready/vbuffer-rebuild logic (static vbuffers are
 			// built with UV=0 placeholders until the render path rebuilds
 			// them), so one warm-up frame gives the xr path textured buffers.
-			xr_bridge_frame()
+			// S75: the bridge frame hook moved to C++ (Scripts73 after the
+			// export_update call) - the GML layer is out of the bridge.
 			xr_bridge_takeover = (xr_bridge_did_render && exportmovie_format != "png" && exportmovie_frame > 0)
 			xr_bridge_takeover_active = xr_bridge_takeover
 		}
