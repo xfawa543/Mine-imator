@@ -90,7 +90,10 @@ namespace CppProject
 		// Camera (GML L73-80).
 		if (global::_app->timeline_camera != null_)
 		{
-			MatrixType cm = idMat(global::_app->timeline_camera, matrix);
+			// tl.matrix is a VARIANT member (holding the 16-array) - idMat
+			// (GetMatRef) would FATAL "expected Matrix, actual: Variant".
+			// Pattern from the generated tl_update_matrix (Scripts68 L66).
+			MatrixType cm = array_copy_1d(idVar(global::_app->timeline_camera, matrix));
 			VecType to = point3D_mul_matrix(point3D(IntType(0), IntType(1), IntType(0)), cm);
 			lib_xr_bridge_begin_frame(max({ IntType(1), ObjType(obj_timeline, global::_app->timeline_camera)->value.Value(e_value_CAM_FOV) }), ObjType(obj_timeline, global::_app->timeline_camera)->world_pos.Value(X_), ObjType(obj_timeline, global::_app->timeline_camera)->world_pos.Value(Y_), ObjType(obj_timeline, global::_app->timeline_camera)->world_pos.Value(Z_), to.Real(X_), to.Real(Y_), to.Real(Z_), cm.Value(IntType(8)), cm.Value(IntType(9)), cm.Value(IntType(10)));
 		}
