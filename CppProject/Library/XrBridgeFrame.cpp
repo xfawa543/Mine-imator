@@ -591,8 +591,8 @@ namespace CppProject
 			{
 				if (idVar(rtl, model_part) != null_ && ds_exists(idInt(idVar(rtl, model_part), shape_list), ds_type_list))
 				{
-					VarType mptex = idVar(rtl, model_part_shape_tex);
-					if (mptex != null_ && !is_undefined(mptex))
+					ArrType mptex = idArr(rtl, model_part_shape_tex); // ARRAY_t member: idVar (variant ref) would FATAL here
+					if (mptex.Size() > 0)
 					{
 						VarType shlist = idInt(idVar(rtl, model_part), shape_list);
 						IntType shapeCount = ds_list_size(shlist);
