@@ -106,8 +106,15 @@ namespace CppProject
 			VarType tl = DsList(global::render_list).Value(i);
 			if (tl == global::_app->timeline_camera)
 				continue;
-			// S56n DIAG: the FULL tl census at frame 600.
-			if (s_gmlFrame == IntType(600))
+			// S56n DIAG: the FULL tl census - frame 600 originally; moved to a
+			// window around the frame-173 crash (the tl that enters
+			// render_list there is the crash suspect). 0-indexed enum:
+			// 0=CHARACTER 1=SPECIAL_BLOCK 2=SCENERY 3=ITEM 4=BLOCK 5=BODYPART
+			// 6=PARTICLE_SPAWNER 7=TEXT 8=CUBE 9=CONE 10=CYLINDER 11=SPHERE
+			// 12=SURFACE 13=MODEL 14=CAMERA 15=SPOT_LIGHT 16=POINT_LIGHT
+			// 17=FOLDER 18=BACKGROUND 19=AUDIO 20=PATH 21=PATH_POINT
+			// 22=LIGHT_SOURCE 23=SHAPE
+			if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(178))
 			{
 				IntType censusFile = file_text_open_append(prefix + "_tlcensus.txt");
 				if (censusFile > IntType(0))
