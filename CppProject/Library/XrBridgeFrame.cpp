@@ -114,7 +114,7 @@ namespace CppProject
 			// 12=SURFACE 13=MODEL 14=CAMERA 15=SPOT_LIGHT 16=POINT_LIGHT
 			// 17=FOLDER 18=BACKGROUND 19=AUDIO 20=PATH 21=PATH_POINT
 			// 22=LIGHT_SOURCE 23=SHAPE
-			if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(178))
+			if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210))
 			{
 				IntType censusFile = file_text_open_append(prefix + "_tlcensus.txt");
 				if (censusFile > IntType(0))
@@ -190,6 +190,18 @@ namespace CppProject
 			// COLOR_GLOW pass, never in the main color pass.
 			if (idVar(tl, glow) > 0 && idVar(tl, only_render_glow) > 0)
 				continue;
+			// S78h TRACE: per-tl draw-loop progress (crash at the camera cut
+			// frame ~174 - the last DRAW line before death names the tl).
+			if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210))
+			{
+				IntType traceFile = file_text_open_append(prefix + "_tlcensus.txt");
+				if (traceFile > IntType(0))
+				{
+					file_text_write_string(traceFile, "DRAW f=" + string(s_gmlFrame) + " i=" + string(i) + " id=" + string(tl) + " type=" + string(idVar(tl, type)));
+					file_text_writeln(traceFile);
+					file_text_close(traceFile);
+				}
+			}
 			// S53c/S56: the whole per-tl draw state in ONE call + glow state.
 			RealType glowF = IntType(0);
 			if (idVar(tl, glow) > 0)
