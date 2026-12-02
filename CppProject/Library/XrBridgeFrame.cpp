@@ -125,6 +125,21 @@ namespace CppProject
 					{
 						file_text_write_string(censusFile, " SCA=(" + string(sqrt(idMat(tl, matrix_render).Real(IntType(0)) * idMat(tl, matrix_render).Real(IntType(0)) + idMat(tl, matrix_render).Real(IntType(1)) * idMat(tl, matrix_render).Real(IntType(1)) + idMat(tl, matrix_render).Real(IntType(2)) * idMat(tl, matrix_render).Real(IntType(2)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(4)) * idMat(tl, matrix_render).Real(IntType(4)) + idMat(tl, matrix_render).Real(IntType(5)) * idMat(tl, matrix_render).Real(IntType(5)) + idMat(tl, matrix_render).Real(IntType(6)) * idMat(tl, matrix_render).Real(IntType(6)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(8)) * idMat(tl, matrix_render).Real(IntType(8)) + idMat(tl, matrix_render).Real(IntType(9)) * idMat(tl, matrix_render).Real(IntType(9)) + idMat(tl, matrix_render).Real(IntType(10)) * idMat(tl, matrix_render).Real(IntType(10)))) + ")" + " localSCA=(" + string(idVar(tl, value).Value(e_value_SCA_X)) + "," + string(idVar(tl, value).Value(e_value_SCA_Y)) + "," + string(idVar(tl, value).Value(e_value_SCA_Z)) + ")");
 					}
+					// S78h: full 16-value matrix dump for the eye-region tls
+					// (ITEM/CUBE/FOLDER) - the pupil's composition is visible
+					// per frame; horizontal-vs-vertical becomes arithmetic.
+					if (idVar(tl, type) == e_tl_type_ITEM || idVar(tl, type) == e_tl_type_CUBE || idVar(tl, type) == e_tl_type_FOLDER)
+					{
+						StringType m16 = " MAT16=[";
+						for (IntType mi = IntType(0); mi < IntType(16); mi++)
+						{
+							m16 += string(idMat(tl, matrix_render).Real(mi));
+							if (mi < IntType(15))
+								m16 += ",";
+						}
+						m16 += "]";
+						file_text_write_string(censusFile, m16);
+					}
 					file_text_writeln(censusFile);
 					file_text_close(censusFile);
 				}
