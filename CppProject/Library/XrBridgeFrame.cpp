@@ -559,7 +559,7 @@ namespace CppProject
 			return Matrix::Identity();
 		if (ds_exists(idInt(idVar(tl, model_part), shape_list), ds_type_list))
 		{
-			VarType list = idVar(idVar(tl, model_part), shape_list);
+			VarType list = idInt(idVar(tl, model_part), shape_list);
 			IntType n = ds_list_size(list);
 			if (si >= IntType(0) && si < n)
 			{
@@ -599,7 +599,7 @@ namespace CppProject
 			return res;
 		if (ds_exists(idInt(idVar(tl, model_part), shape_list), ds_type_list))
 		{
-			VarType list = idVar(idVar(tl, model_part), shape_list);
+			VarType list = idInt(idVar(tl, model_part), shape_list);
 			IntType n = ds_list_size(list);
 			if (si >= IntType(0) && si < n)
 			{
