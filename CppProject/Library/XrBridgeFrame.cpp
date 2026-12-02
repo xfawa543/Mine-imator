@@ -237,6 +237,18 @@ namespace CppProject
 							if (vb != null_ && !vbuffer_is_empty(vb))
 							{
 								IntType sid = shape;
+								// S78h: per-shape trace - the last line before the
+								// FATAL names the exact call.
+								if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210))
+								{
+									IntType tf2 = file_text_open_append(prefix + "_tlcensus.txt");
+									if (tf2 > IntType(0))
+									{
+										file_text_write_string(tf2, "BSHAPE f=" + string(s_gmlFrame) + " i=" + string(i) + " si=" + string(si) + " sid=" + string(sid));
+										file_text_writeln(tf2);
+										file_text_close(tf2);
+									}
+								}
 								MatrixType sm = xr_bridge_shape_matrix_at(tl, sid, si);
 								MatrixType rm = matrix_multiply(sm, m); // native order (render_world_model_part L290): shape-local placement FIRST, then world
 								// S72: the shape's own TL (if present in render_list)
@@ -246,6 +258,16 @@ namespace CppProject
 								if (xr_bridge_shape_tl_matrix(sid, stm))
 									rm = stm;
 								ArrType sflags = xr_bridge_shape_flags_at(tl, sid, si);
+								if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210))
+								{
+									IntType tf3 = file_text_open_append(prefix + "_tlcensus.txt");
+									if (tf3 > IntType(0))
+									{
+										file_text_write_string(tf3, "BFLAGS f=" + string(s_gmlFrame) + " i=" + string(i) + " si=" + string(si) + " sid=" + string(sid));
+										file_text_writeln(tf3);
+										file_text_close(tf3);
+									}
+								}
 								// S29+S35: per-shape tint/alpha (native L239-268).
 								VarType _bcol = idArr(tl, value_inherit).Value(e_value_RGB_MUL);
 								if (idVar(tl, temp) != null_ && idVar(idVar(tl, temp), model_use_blend_color) > 0)
