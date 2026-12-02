@@ -114,14 +114,14 @@ namespace CppProject
 			// 12=SURFACE 13=MODEL 14=CAMERA 15=SPOT_LIGHT 16=POINT_LIGHT
 			// 17=FOLDER 18=BACKGROUND 19=AUDIO 20=PATH 21=PATH_POINT
 			// 22=LIGHT_SOURCE 23=SHAPE
-			if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210))
+			if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
 			{
 				IntType censusFile = file_text_open_append(prefix + "_tlcensus.txt");
 				if (censusFile > IntType(0))
 				{
 					file_text_write_string(censusFile, "i=" + string(i) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " type=" + string(idVar(tl, type)) + " depth=" + string(idVar(tl, depth)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " mat=(" + string(idMat(tl, matrix_render).Real(IntType(12))) + "," + string(idMat(tl, matrix_render).Real(IntType(13))) + "," + string(idMat(tl, matrix_render).Real(IntType(14))) + ")");
 					StringType lowerName = string_lower(idVar(tl, name));
-					if (string_pos("eyelid", lowerName) > IntType(0) || string_pos("pupil", lowerName) > IntType(0))
+					if (string_pos("eyelid", lowerName) > IntType(0) || string_pos("pupil", lowerName) > IntType(0) || string_pos("left", lowerName) > IntType(0) || string_pos("right", lowerName) > IntType(0))
 					{
 						file_text_write_string(censusFile, " SCA=(" + string(sqrt(idMat(tl, matrix_render).Real(IntType(0)) * idMat(tl, matrix_render).Real(IntType(0)) + idMat(tl, matrix_render).Real(IntType(1)) * idMat(tl, matrix_render).Real(IntType(1)) + idMat(tl, matrix_render).Real(IntType(2)) * idMat(tl, matrix_render).Real(IntType(2)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(4)) * idMat(tl, matrix_render).Real(IntType(4)) + idMat(tl, matrix_render).Real(IntType(5)) * idMat(tl, matrix_render).Real(IntType(5)) + idMat(tl, matrix_render).Real(IntType(6)) * idMat(tl, matrix_render).Real(IntType(6)))) + "," + string(sqrt(idMat(tl, matrix_render).Real(IntType(8)) * idMat(tl, matrix_render).Real(IntType(8)) + idMat(tl, matrix_render).Real(IntType(9)) * idMat(tl, matrix_render).Real(IntType(9)) + idMat(tl, matrix_render).Real(IntType(10)) * idMat(tl, matrix_render).Real(IntType(10)))) + ")" + " localSCA=(" + string(idVar(tl, value).Value(e_value_SCA_X)) + "," + string(idVar(tl, value).Value(e_value_SCA_Y)) + "," + string(idVar(tl, value).Value(e_value_SCA_Z)) + ")");
 					}
@@ -207,7 +207,7 @@ namespace CppProject
 				continue;
 			// S78h TRACE: per-tl draw-loop progress (crash at the camera cut
 			// frame ~174 - the last DRAW line before death names the tl).
-			if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210))
+			if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
 			{
 				IntType traceFile = file_text_open_append(prefix + "_tlcensus.txt");
 				if (traceFile > IntType(0))
@@ -254,7 +254,7 @@ namespace CppProject
 								IntType sid = shape;
 								// S78h: per-shape trace - the last line before the
 								// FATAL names the exact call.
-								if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210))
+								if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
 								{
 									IntType tf2 = file_text_open_append(prefix + "_tlcensus.txt");
 									if (tf2 > IntType(0))
@@ -273,7 +273,7 @@ namespace CppProject
 								if (xr_bridge_shape_tl_matrix(sid, stm))
 									rm = stm;
 								ArrType sflags = xr_bridge_shape_flags_at(tl, sid, si);
-								if (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210))
+								if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
 								{
 									IntType tf3 = file_text_open_append(prefix + "_tlcensus.txt");
 									if (tf3 > IntType(0))
