@@ -1088,7 +1088,10 @@ namespace CppProject
 			surface_reset_target();
 			draw_texture_done();
 			VecType slotpixel = vec2_div(slottexsizefix, slotsizefix);
-			vbuffer_add_pixels({ surface_get_alpha_array(surf), point3D(IntType(0), IntType(0), IntType(0)), size.Real(Z_), texpos, slotsizefix, slotpixel, scale });
+			// S78o: the surface readback comes back blank in the XR integration
+			// (the blank-mirror family) - the alpha now comes from the
+			// resource's PNG via the cached item_alpha_cache (Library/ItemAlpha.cpp).
+			vbuffer_add_pixels({ item_alpha_cache(res, texpos.Real(X_), texpos.Real(Y_), slotsizefix.Real(X_), slotsizefix.Real(Y_)), point3D(IntType(0), IntType(0), IntType(0)), size.Real(Z_), texpos, slotsizefix, slotpixel, scale });
 			surface_free(surf);
 		}
 		vbuffer_done();

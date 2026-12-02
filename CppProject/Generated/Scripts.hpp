@@ -7713,6 +7713,7 @@ namespace CppProject
 	VarType string_wrap(VarType str, RealType wid);
 	IntType surface_duplicate(VarType surf, RealType scale = IntType(1));
 	ArrType surface_get_alpha_array(IntType surf);
+	ArrType item_alpha_cache(VarType res, RealType cellX, RealType cellY, RealType cellW, RealType cellH);
 	VarType surface_require(VarType surf, VarType w, VarType h, BoolType depth = true, BoolType hdr = false);
 	void surface_save_lib(VarType surf, VarType fn);
 	IntType tab_add_category(Scope<obj_tab> self, StringType name, VarType icon, IntType script, BoolType show);
