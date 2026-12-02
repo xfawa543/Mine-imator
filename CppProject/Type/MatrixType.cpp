@@ -147,29 +147,39 @@ namespace CppProject
 		{
 			Matrix& glMat = ref.Mat().matrix;
 			VecType sca = glMat.GetScale();
-			glMat.m[0] /= sca.x;
-			glMat.m[1] /= sca.x;
-			glMat.m[2] /= sca.x;
-			glMat.m[4] /= sca.y;
-			glMat.m[5] /= sca.y;
-			glMat.m[6] /= sca.y;
-			glMat.m[8] /= sca.z;
-			glMat.m[9] /= sca.z;
-			glMat.m[10] /= sca.z;
+			// S78: native guard (matrix_remove_scale.gml): skip the whole
+			// removal when ANY axis scale is 0 - the Pupils folder animates
+			// SCA_Y through 0 (the squash), and dividing by 0 produced a NaN
+			// matrix (the pupil vanished at the squash frames).
+			if ((sca.x * sca.y * sca.z) > 0)
+			{
+				glMat.m[0] /= sca.x;
+				glMat.m[1] /= sca.x;
+				glMat.m[2] /= sca.x;
+				glMat.m[4] /= sca.y;
+				glMat.m[5] /= sca.y;
+				glMat.m[6] /= sca.y;
+				glMat.m[8] /= sca.z;
+				glMat.m[9] /= sca.z;
+				glMat.m[10] /= sca.z;
+			}
 		}
 		else if (ref.IsArray())
 		{
 			ArrType& arr = ref.Arr();
 			VecType sca = Matrix(arr).GetScale();
-			arr[0] /= sca.x;
-			arr[1] /= sca.x;
-			arr[2] /= sca.x;
-			arr[4] /= sca.y;
-			arr[5] /= sca.y;
-			arr[6] /= sca.y;
-			arr[8] /= sca.z;
-			arr[9] /= sca.z;
-			arr[10] /= sca.z;
+			if ((sca.x * sca.y * sca.z) > 0)
+			{
+				arr[0] /= sca.x;
+				arr[1] /= sca.x;
+				arr[2] /= sca.x;
+				arr[4] /= sca.y;
+				arr[5] /= sca.y;
+				arr[6] /= sca.y;
+				arr[8] /= sca.z;
+				arr[9] /= sca.z;
+				arr[10] /= sca.z;
+			}
 		}
 		else
 			WARNING("Invalid input");

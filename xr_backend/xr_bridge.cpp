@@ -1314,14 +1314,16 @@ XRB_API int xr_bridge_read_frame(uint8_t* dst, int w, int h)
 	}
 	const uint32_t* px = s_backend->GetMeshPixels();
 	if (!px) return 0;
-	// S53: the backend reads back GL_RGBA. S53b: meshPixels_ is BOTTOM-UP
-	// raw (the backend's flip pass was removed) - fuse the flip into this
-	// copy (the encoder needs RGBA top-down).
+	// S53: the backend reads back GL_RGBA. S53b: meshPixels_ was BOTTOM-UP
+	// raw and the flip was fused here. S78: the current lib returns
+	// TOP-DOWN rows (the fused reversal double-flipped - the export preview
+	// and the mp4 were vertically mirrored, confirmed against the native
+	// reference NAT597) - copy straight.
 	const bool profSwiz = ProfOn();
 	LARGE_INTEGER pS0 = {};
 	if (profSwiz) QueryPerformanceCounter(&pS0);
 	for (int y = 0; y < h; y++) {
-		memcpy(dst + (size_t)y * w * 4, px + (size_t)(h - 1 - y) * w, (size_t)w * 4);
+		memcpy(dst + (size_t)y * w * 4, px + (size_t)y * w, (size_t)w * 4);
 	}
 	if (profSwiz) sProfSwiz += QpcMsSince(pS0);
 	s_framePending = false;
