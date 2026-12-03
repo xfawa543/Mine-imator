@@ -18,3 +18,7 @@
 /xr_backend/*.png
 /xr_backend/*.ps1
 /xr_backend/*.json
+
+# S78q: the closed-source backend source - never push
+/xr_backend/OpenGLBackend_tile.cpp
+/xr_backend/OpenGLBackend_tile_final.cpp
