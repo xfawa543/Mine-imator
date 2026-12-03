@@ -705,33 +705,20 @@ namespace CppProject
 						if (idInt(ires, item_sheet_texture) != null_)
 						{
 							// S56w: register the item sheet DIRECTLY FROM ITS PNG
-							// FILE (the GM texture-page mirror is blank). S56y:
-							// ITEM_SLOT lives in the tl's OWN value array.
-							RealType slot = idVar(rtl, value).Value(e_value_ITEM_SLOT);
-							if (slot <= IntType(0))
-								slot = idArr(rtl, value_inherit).Value(e_value_ITEM_SLOT);
-							if (slot < IntType(0))
-								slot = IntType(0);
-							RealType gwid = IntType(16);
-							RealType ghei = IntType(16);
-							if (!is_undefined(idVar(ires, item_sheet_size)))
-							{
-								if (array_length(VarType::CreateRef(idVar(ires, item_sheet_size))) >= IntType(2))
-								{
-									gwid = idVar(ires, item_sheet_size).Value(IntType(0));
-									ghei = idVar(ires, item_sheet_size).Value(IntType(1));
-								}
-							}
-							RealType col = mod(slot, gwid);
-							RealType row = RealType((IntType)slot / (IntType)gwid);
-							// S78p: the texture = the WHOLE sheet PNG (not the
-							// S57 cropped cell), so the rect = the STANDARD
-							// atlas mapping (col/16, row/16, 1/16, 1/16): the
-							// mesh's raw 0-1 UVs land exactly on the design
-							// cell. The old S57 inverse rect (-col, -row, gwid,
-							// ghei) sampled 16x16 sheets' worth = every design
-							// on the sheet squeezed into thin stripes.
-							BoolType ok = lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), col / gwid, row / ghei, RealType(1.0) / gwid, RealType(1.0) / ghei);
+							// FILE (the GM texture-page mirror is blank).
+							// S78r: the draw rect must be IDENTITY (0,0,1,1) -
+							// the item mesh's baked UVs are already SHEET-ABSOLUTE
+							// (render_generate_item bakes t = slottex..slottex +
+							// 1/16; measured f597 d2 rawUV=(0.3125,0)..(0.375,0)
+							// = cell 5) and the texture = the whole sheet PNG,
+							// so the dll bake (final = ux + raw*uw) must pass
+							// them through untouched. The S57 inverse rect
+							// (-col,-row,gwid,ghei) mapped the cell UVs onto
+							// [0,1] = the whole 16x16 sheet (the stripe noise
+							// over the eye whites); S78p's cell rect assumed
+							// 0..1 mesh UVs and would squeeze the design into
+							// 1/256 of the sheet (never deployed, also wrong).
+							BoolType ok = lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), RealType(0), RealType(0), RealType(1), RealType(1));
 							if (!ok)
 							{
 								VarType ispr = idInt(ires, item_sheet_texture);
