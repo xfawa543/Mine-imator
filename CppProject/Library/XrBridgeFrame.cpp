@@ -724,10 +724,14 @@ namespace CppProject
 							}
 							RealType col = mod(slot, gwid);
 							RealType row = RealType((IntType)slot / (IntType)gwid);
-							// S57 cell-crop: the INVERSE rect (-col, -row, gwid,
-							// ghei) maps the sheet-relative cell UVs onto [0,1]
-							// of the uploaded sheet at the design cell.
-							BoolType ok = lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), -col, -row, gwid, ghei);
+							// S78p: the texture = the WHOLE sheet PNG (not the
+							// S57 cropped cell), so the rect = the STANDARD
+							// atlas mapping (col/16, row/16, 1/16, 1/16): the
+							// mesh's raw 0-1 UVs land exactly on the design
+							// cell. The old S57 inverse rect (-col, -row, gwid,
+							// ghei) sampled 16x16 sheets' worth = every design
+							// on the sheet squeezed into thin stripes.
+							BoolType ok = lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), col / gwid, row / ghei, RealType(1.0) / gwid, RealType(1.0) / ghei);
 							if (!ok)
 							{
 								VarType ispr = idInt(ires, item_sheet_texture);
