@@ -54,6 +54,10 @@ namespace CppProject
 			global::_app->xr_bridge_did_render = false;
 			return IntType(0);
 		}
+		// S83: the new per-draw color-transform + camera-overlay exports
+		// (defined in XrBridgeLoader.cpp; optional in older dlls).
+		extern RealType lib_xr_bridge_set_draw_colors_ext(RealType rgbAdd, RealType rgbSub, RealType hsbAdd, RealType hsbSub, RealType hsbMul);
+		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
 		s_gmlFrame += IntType(1);
 		if (!s_bridgeReady)
 		{
@@ -101,6 +105,16 @@ namespace CppProject
 		lib_xr_bridge_set_bg(global::_app->background_sky_color);
 		if (global::_app->background_image_show > 0 && global::_app->background_image != null_ && global::_app->background_image_type == "image")
 			lib_xr_bridge_set_bg_image(idVar(global::_app->background_image, texture));
+		// S83: native camera color overlay (render_high_overlay + shader_color_camera_set):
+		// the whole frame mixes toward the camera's MIX_COLOR by MIX_PERCENT
+		// when the camera's colors flag is on. The bridge has no overlay pass -
+		// the dll applies it on the CPU at readback.
+		{
+			VarType cam = global::_app->timeline_camera;
+			RealType ovPct = (global::render_camera_colors > 0) ? RealType(idVar(cam, value).Value(e_value_MIX_PERCENT)) : RealType(0);
+			RealType ovCol = (global::render_camera_colors > 0) ? RealType(idVar(cam, value).Value(e_value_MIX_COLOR)) : RealType(0);
+			lib_xr_bridge_set_overlay(ovCol, ovPct);
+		}
 		for (IntType i = IntType(0); i < ds_list_size(global::render_list); i++)
 		{
 			VarType tl = DsList(global::render_list).Value(i);
@@ -225,6 +239,10 @@ namespace CppProject
 			if (idVar(tl, only_render_glow) > 0)
 				onlyGlowF = IntType(1);
 			lib_xr_bridge_set_draw_state(clamp(idArr(tl, value_inherit).Value(e_value_ALPHA), IntType(0), IntType(1)), idArr(tl, value_inherit).Value(e_value_RGB_MUL), idArr(tl, value_inherit).Value(e_value_MIX_COLOR), idArr(tl, value_inherit).Value(e_value_MIX_PERCENT), idArr(tl, value_inherit).Value(e_value_EMISSIVE));
+							// S83: per-draw color transforms (native uColorsExt block, shader_color_fog_lights)
+							lib_xr_bridge_set_draw_colors_ext(
+								idArr(tl, value_inherit).Value(e_value_RGB_ADD), idArr(tl, value_inherit).Value(e_value_RGB_SUB),
+								idArr(tl, value_inherit).Value(e_value_HSB_ADD), idArr(tl, value_inherit).Value(e_value_HSB_SUB), idArr(tl, value_inherit).Value(e_value_HSB_MUL));
 			lib_xr_bridge_set_draw_state_glow(glowF, onlyGlowF, idVar(tl, glow_texture), idArr(tl, value_inherit).Value(e_value_GLOW_COLOR));
 			VarType t = idVar(tl, type);
 			MatrixType m = idMat(tl, matrix_render);
@@ -265,13 +283,20 @@ namespace CppProject
 									}
 								}
 								MatrixType sm = xr_bridge_shape_matrix_at(tl, sid, si);
-								MatrixType rm = matrix_multiply(sm, m); // native order (render_world_model_part L290): shape-local placement FIRST, then world
-								// S72: the shape's own TL (if present in render_list)
-								// carries the keyframed placement - it REPLACES the
-								// static shape.matrix path (GML: rm = stm).
+								// S83 FIX (native render_world_model_part L291-294):
+								// when the shape has its own TL in render_list,
+								// rendermatrix = shape.matrix * matrix_render(TL) -
+								// a MULTIPLICATION, for EVERY shape. The old S72
+								// code replaced the matrix and gated it on the
+								// "Eyelid" name - Pupils/Eyes/Cheek shapes with
+								// keyframed scale animations rendered at their
+								// static matrices (the vertical stretch at the eyes).
 								MatrixType stm;
+								MatrixType rm;
 								if (xr_bridge_shape_tl_matrix(sid, stm))
-									rm = stm;
+									rm = matrix_multiply(sm, stm);
+								else
+									rm = matrix_multiply(sm, m); // no own TL: parent world matrix
 								ArrType sflags = xr_bridge_shape_flags_at(tl, sid, si);
 								if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
 								{
@@ -288,6 +313,10 @@ namespace CppProject
 								if (idVar(tl, temp) != null_ && idVar(idVar(tl, temp), model_use_blend_color) > 0)
 									_bcol = color_multiply(_bcol, idVar(idVar(tl, temp), model_blend_color));
 								lib_xr_bridge_set_draw_state(clamp(idArr(tl, value_inherit).Value(e_value_ALPHA) * sflags.Value(IntType(4)), IntType(0), IntType(1)), color_multiply(_bcol, sflags.Value(IntType(3))), idArr(tl, value_inherit).Value(e_value_MIX_COLOR), idArr(tl, value_inherit).Value(e_value_MIX_PERCENT), idArr(tl, value_inherit).Value(e_value_EMISSIVE));
+								// S83: per-shape color transforms (same uColorsExt block)
+								lib_xr_bridge_set_draw_colors_ext(
+									idArr(tl, value_inherit).Value(e_value_RGB_ADD), idArr(tl, value_inherit).Value(e_value_RGB_SUB),
+									idArr(tl, value_inherit).Value(e_value_HSB_ADD), idArr(tl, value_inherit).Value(e_value_HSB_SUB), idArr(tl, value_inherit).Value(e_value_HSB_MUL));
 								lib_xr_bridge_set_draw_state_glow(glowF, onlyGlowF, idVar(tl, glow_texture), idArr(tl, value_inherit).Value(e_value_GLOW_COLOR));
 								// S4j DIAG: the GML gated this on a bare `rs` that was
 								// never declared anywhere (MI's uninitialized-as-0
@@ -586,17 +615,19 @@ namespace CppProject
 		return Matrix::Identity();
 	}
 
-	// S72: the shape's own TL world matrix (native-composed, carries the TL's
-	// keyframed POS/ROT/SCA - the eyelids' paper-thin SCA_Y=0.0001 lives
-	// here). Scans render_list for the TL with instance id == sid and an
-	// "Eyelid" name (minimal blast radius); false = no such TL.
+	// S72/S83: the shape's own TL world matrix (native-composed, carries the
+	// TL's keyframed POS/ROT/SCA - the eyelids' blink scale lives here).
+	// Scans render_list for the TL with instance id == sid. S83 FIX: the
+	// "Eyelid" name gate dropped Pupils/Eyes/Cheek shapes (the vertical
+	// stretch at the eyes); native resolves the shape's TL by instance
+	// without a name filter.
 	static bool xr_bridge_shape_tl_matrix(const VarType& sid, MatrixType& out)
 	{
 		IntType n = ds_list_size(global::render_list);
 		for (IntType i = IntType(0); i < n; i++)
 		{
 			VarType t = DsList(global::render_list).Value(i);
-			if (t == sid && string_pos("Eyelid", idVar(t, name)) > IntType(0))
+			if (t == sid)
 			{
 				out = idMat(t, matrix_render);
 				return true;
