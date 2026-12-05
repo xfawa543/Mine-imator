@@ -70,7 +70,7 @@ namespace CppProject
 		// heaps) leaked when the buffer was destroyed mid-build.
 		for (ThreadData& thread : threads)
 		{
-			for (MeshData* md : thread.meshes)
+			for (auto* md : thread.meshes) // MeshData is nested in ThreadData
 				delete md;
 			thread.meshes.clear();
 		}
