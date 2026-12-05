@@ -166,9 +166,16 @@ namespace CppProject
 		Region::loader = new RegionLoader;
 	}
 
+	QRecursiveMutex World::regionsMutex; // S82
+
 	void World::Open(QDir regionsDir)
 	{
 		DEBUG("Open world " + regionsDir.path());
+
+		// S82 FIX: Open/Close mutate regions on the main thread while the
+		// RegionLoader thread iterates it - take the mutex (recursive, so
+		// the nested Close() below is fine).
+		QMutexLocker lock(&regionsMutex);
 
 		Close();
 
@@ -189,6 +196,10 @@ namespace CppProject
 
 	void World::Close()
 	{
+		// S82 FIX: see Open() - regionsMutex must be held while regions are
+		// deleted (the worker thread breaks out on !active within one pass).
+		QMutexLocker lock(&regionsMutex);
+
 		// Clear old regions
 		for (Region* region : World::regions)
 			delete region;

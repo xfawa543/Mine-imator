@@ -88,7 +88,10 @@ namespace CppProject
 			if (err == Z_STREAM_END)
 				break;
 			else if (err != Z_OK)
+			{
+				inflateEnd(&strm); // S82 FIX: zlib state leaked on corrupt input
 				return false;
+			}
 		}
 
 		if (inflateEnd(&strm) != Z_OK)

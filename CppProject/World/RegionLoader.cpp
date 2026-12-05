@@ -19,6 +19,12 @@ namespace CppProject
 
 	void RegionLoader::UpdateLoadRegions()
 	{
+		// S82 FIX: Open()/Close() delete/rebuild World::regions on the main
+		// thread while this pass runs - hold the mutex for the whole pass.
+		// The worker checks `active` per region, so a main-thread Close()
+		// waits at most one region step instead of racing the deletes.
+		QMutexLocker lock(&World::regionsMutex);
+
 		// Load regions
 		for (Region* region : World::regions)
 		{
@@ -38,6 +44,7 @@ namespace CppProject
 				region->UpdateMesh();
 		}
 
+		lock.unlock();
 		emit UpdateDone();
 	}
 }

@@ -210,7 +210,11 @@ namespace CppProject
 				}
 			}
 
-			for (AppWindow* appWindow : App->windows)
+			// S82 FIX: closeEvent of a non-main window removes it from
+			// App->windows - mutating the container during this range-for
+			// was UB (iterator invalidation). Iterate a copy instead.
+			const QVector<AppWindow*> windowsToClose = App->windows;
+			for (AppWindow* appWindow : windowsToClose)
 			{
 				appWindow->id = 0;
 				appWindow->close();
@@ -225,6 +229,11 @@ namespace CppProject
 			if (App->mouseWindow == this)
 				App->mouseWindow = App->mainWindow;
 			App->windows.removeOne(this);
+			// S82 FIX: secondary windows were never deleted (close() only
+			// hides a QWidget) - the window plus its Surface/FrameBuffer/
+			// SwapChain stayed until process exit. Deferred delete after
+			// the event handler returns.
+			deleteLater();
 		}
 
 		closing = true;

@@ -28,6 +28,22 @@ extern "C"
 
 namespace CppProject
 {
+	// S82 FIX: FFmpeg resources used to leak on every throw path (codec
+	// contexts, frames, packets, the output context and the opened avio).
+	// Tiny RAII guards + one shared cleanup used by start()/done().
+	struct AvPacketGuard
+	{
+		AVPacket* pkt = nullptr;
+		AvPacketGuard() { pkt = av_packet_alloc(); }
+		~AvPacketGuard() { if (pkt) av_packet_free(&pkt); }
+	};
+
+	struct AvFrameGuard
+	{
+		AVFrame* f = nullptr;
+		AvFrameGuard() { f = av_frame_alloc(); }
+		~AvFrameGuard() { if (f) av_frame_free(&f); }
+	};
 	// XR-EXPORT S3 (EXPERIMENT): declared in XrBridgeLoader.cpp. Returns true
 	// and fills dst (RGBA, w*h*4) with the xr bridge's rendered frame when
 	// one is pending; false = use the native surface readback below.
@@ -216,7 +232,10 @@ namespace CppProject
 		if (swrContext)
 			swr_free(&swrContext);
 		if (codecContext)
+		{
 			avcodec_close(codecContext);
+			avcodec_free_context(&codecContext); // S82 FIX: close() alone does not free the context
+		}
 		if (formatContext)
 		{
 			avformat_close_input(&formatContext);
@@ -244,11 +263,46 @@ namespace CppProject
 		return 0;
 	}
 
+	// S82: shared cleanup for the export pipeline - runs on success AND on
+	// every failure path (previously codec contexts / sws / avio / output
+	// context leaked whenever anything threw).
+	static void MovieCleanup(bool closePb)
+	{
+		if (videoSwsContext)
+		{
+			sws_freeContext(videoSwsContext);
+			videoSwsContext = nullptr;
+		}
+		if (videoCodecContext)
+		{
+			avcodec_free_context(&videoCodecContext); // closes + frees
+			videoCodecContext = nullptr;
+		}
+		if (audioCodecContext)
+		{
+			avcodec_free_context(&audioCodecContext);
+			audioCodecContext = nullptr;
+		}
+		for (MovieSound* snd : movieSounds)
+			delete snd;
+		movieSounds.clear();
+		deleteArrayAndReset(videoFrameData);
+		if (outContext)
+		{
+			if (closePb && outContext->pb)
+				avio_closep(&outContext->pb);
+			avformat_free_context(outContext);
+			outContext = nullptr;
+		}
+		videoStream = audioStream = nullptr;
+	}
+
 	RealType lib_movie_start(StringType outFile, StringType outFormat)
 	{
 		std::string outFileStd = outFile.ToStdString();
 		std::string outFormatStd = outFormat.ToStdString();
-		
+		bool pbOpen = false; // S82: avio_open succeeded -> the file must be closed on failure
+
 		try
 		{
 			// Find format
@@ -295,7 +349,9 @@ namespace CppProject
 			// Open the codec
 			AVDictionary* opt = NULL;
 			av_dict_set(&opt, "tune", "zerolatency", 0);
-			if (avcodec_open2(videoCodecContext, videoCodec, &opt) < 0)
+			const int openErr = avcodec_open2(videoCodecContext, videoCodec, &opt);
+			av_dict_free(&opt); // S82 FIX: the dict leaked on success and failure
+			if (openErr < 0)
 				throw "avcodec_open2 failed";
 
 			videoFrameNum = 0;
@@ -349,6 +405,7 @@ namespace CppProject
 			// Open the output file
 			if (avio_open(&outContext->pb, outFileStd.c_str(), AVIO_FLAG_WRITE) < 0)
 				throw "avio_open failed";
+			pbOpen = true;
 
 			// Write the stream header, if any
 			if (avformat_write_header(outContext, nullptr) < 0)
@@ -360,6 +417,8 @@ namespace CppProject
 		{
 			log({ err });
 			WARNING(err);
+			// S82 FIX: free everything this function allocated
+			MovieCleanup(pbOpen);
 			return -1;
 		}
 	}
@@ -392,7 +451,9 @@ namespace CppProject
 
 	void Encode(AVCodecContext* context, AVFrame* frame, AVStream* stream)
 	{
-		AVPacket* packet = av_packet_alloc();
+		// S82 FIX: the packet leaked on every throw path
+		AvPacketGuard packetGuard;
+		AVPacket* packet = packetGuard.pkt;
 		if (!packet)
 			throw "av_packet_alloc failed";
 
@@ -416,23 +477,22 @@ namespace CppProject
 				}
 				case AVERROR(EAGAIN):
 				case AVERROR_EOF:
-					av_packet_free(&packet);
 					return;
 
 				default:
 					throw "avcodec_receive_packet failed";
 			}
 		}
-
-		av_packet_free(&packet);
 	}
 
 	RealType lib_movie_frame(StringType)
 	{
 		try
 		{
-			// Allocate and init frame
-			AVFrame* videoFrame = av_frame_alloc();
+			// Allocate and init frame (S82 FIX: RAII - the frame leaked when
+			// anything below threw)
+			AvFrameGuard videoFrameGuard;
+			AVFrame* videoFrame = videoFrameGuard.f;
 			if (!videoFrame)
 				throw "av_frame_alloc failed";
 
@@ -465,14 +525,12 @@ namespace CppProject
 			// Submit frame and encode
 			Encode(videoCodecContext, videoFrame, videoStream);
 
-			// Cleanup video
-			av_frame_free(&videoFrame);
-
 			// Write interleaved audio
 			while (audioEnabled && av_compare_ts(videoFrameNum, videoCodecContext->time_base, audioFrameNum, audioTimeBase) > 0)
 			{
-				// Allocate frame
-				AVFrame* audioFrame = av_frame_alloc();
+				// Allocate frame (S82 FIX: RAII)
+				AvFrameGuard audioFrameGuard;
+				AVFrame* audioFrame = audioFrameGuard.f;
 				if (!audioFrame)
 					throw "av_frame_alloc failed";
 
@@ -523,9 +581,6 @@ namespace CppProject
 
 				// Submit frame and encode
 				Encode(audioCodecContext, audioFrame, audioStream);
-
-				// Cleanup audio
-				av_frame_free(&audioFrame);
 			}
 
 			return 0;
@@ -551,28 +606,9 @@ namespace CppProject
 			if (av_write_trailer(outContext) < 0)
 				throw "av_write_trailer failed";
 
-			// Close video
-			sws_freeContext(videoSwsContext);
-			avcodec_close(videoCodecContext);
-
-			// Close audio
-			if (audioEnabled)
-			{
-				avcodec_close(audioCodecContext);
-
-				for (MovieSound* snd : movieSounds)
-					delete snd;
-				movieSounds.clear();
-			}
-
-			// Close the output file.
-			if (avio_close(outContext->pb) < 0)
-				throw "avio_close failed";
-
-			// Free the stream
-			avformat_free_context(outContext);
-
-			deleteArrayAndReset(videoFrameData);
+			// S82 FIX: free everything on the success path too - the old
+			// code skipped sws/codec/format cleanup whenever any step threw.
+			MovieCleanup(true);
 
 			return 0;
 		}
@@ -580,6 +616,7 @@ namespace CppProject
 		{
 			log({ err });
 			WARNING(err);
+			MovieCleanup(true); // S82 FIX: cleanup even on failure
 			return -1;
 		}
 	}

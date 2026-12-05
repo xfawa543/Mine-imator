@@ -140,9 +140,9 @@ namespace CppProject
 	#endif
 
 		// Reset shader
-		deleteAndReset(batchBufferData);
+		deleteArrayAndReset(batchBufferData); // S82 FIX: new[] must pair with delete[] (scalar delete was UB)
 		batchBufferSize = 0;
-		deleteAndReset(staticBufferData);
+		deleteArrayAndReset(staticBufferData); // S82 FIX: new[] must pair with delete[]
 		staticBufferSize = 0;
 		uniformNameMap.clear();
 		uniformLocationMap.clear();

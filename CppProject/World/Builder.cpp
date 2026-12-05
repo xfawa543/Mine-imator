@@ -607,6 +607,8 @@ namespace CppProject
 			tmr.Print("Compress block mesh cache");
 		});
 		thread->start();
+		// S82 FIX: the QThread object leaked (one per cache save)
+		QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
 	}
 
 	BoolType res_load_block_cache(Scope<obj_resource> self, StringType filename)

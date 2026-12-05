@@ -151,18 +151,22 @@ namespace CppProject
 		});
 		reply->connect(reply, &QNetworkReply::finished, [targetFile, request]()
 		{
+			// S82 FIX: free the reply in every path (QNetworkReply leaks until
+			// process exit otherwise; the open-failure path also skipped
+			// HttpResponse entirely, leaving the request hanging).
+			request.data->deleteLater();
 			QFile file(targetFile);
 			AddPerms(file);
 			if (!file.open(QIODevice::WriteOnly))
 			{
 				WARNING("Could not open targe file "+ targetFile + " for writing.");
+				App->HttpResponse(request);
 				return;
 			}
 			file.write(request.data->readAll());
 			file.close();
 			App->HttpResponse(request);
 		});
-		return App->httpNextId++;
 	}
 
 	IntType http_get(StringType url)
@@ -173,6 +177,7 @@ namespace CppProject
 		AppHandler::HttpRequest request = { App->httpNextId, reply, url };
 		reply->connect(reply, &QNetworkReply::finished, [request]()
 		{
+			request.data->deleteLater(); // S82 FIX: free the reply in every path
 			App->HttpResponse(request);
 		});
 		return App->httpNextId++;

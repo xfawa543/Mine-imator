@@ -33,7 +33,7 @@ namespace CppProject
 		IntType sz = Size();
 		if (index >= sz) // Resize vector and add reals
 		{
-			vec.Alloc(index);
+			vec.Alloc(index + 1); // S82 FIX: capacity must fit index+1 - Alloc(index) made the final Append() re-grow the heap by 1.25x
 			for (IntType i = sz; i <= index; i++)
 				vec.Append(0.0);
 		}

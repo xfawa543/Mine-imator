@@ -2,6 +2,7 @@
 #include "Generated/Scripts.hpp"
 #include "FastVector.hpp"
 #include "Render/Mesh.hpp"
+#include <QRecursiveMutex> // S82: guards World::regions against the RegionLoader thread
 
 #define PREVIEW_ZNEAR 1.0
 #define PREVIEW_ZFAR 10000.0
@@ -206,6 +207,11 @@ namespace CppProject
 		static QDir currentRegionsDir;
 		static Preview* preview;
 		static QVector<Region*> regions;
+	// S82: the RegionLoader worker thread iterates regions every 50ms while
+	// Open()/Close() rebuild/delete the list on the main thread - unsynchronized
+	// deletes were use-after-free. Recursive: Open() takes the lock and calls
+	// Close(), which locks again.
+	static QRecursiveMutex regionsMutex;
 		static QHash<QString, SaveInfo> saves;
 		static QHash<StringType, BoolType> mcBlockIdWaterloggedMap, filteredMcBlockIdWaterloggedMap;
 		static BoolType waterRemoved;
@@ -418,7 +424,10 @@ namespace CppProject
 		Chunk* chunks[REGION_CHUNKS];
 		ChunkStatus chunkStatus[REGION_CHUNKS];
 		IntType numChunks = 0;
-		Section* loadedSections[REGION_SECTIONS_SIZE];
+		// S82: lazy-allocated section table (REGION_SECTIONS_SIZE pointers
+		// = ~200KB/region). Previously every region - loaded or not -
+		// carried the full table: 1000 regions = ~200MB of dead metadata.
+		Section** loadedSections = nullptr;
 		LoadStatus loadStatus = UNLOADED;
 		MeshStatus meshStatus = NOMESH;
 		Region* adjacent[DirectionAmount];
