@@ -65,6 +65,15 @@ namespace CppProject
 	{
 		for (Mesh<>* mesh : meshes)
 			delete mesh;
+
+		// S82 FIX: per-thread build data (MeshData + its vertices/indices
+		// heaps) leaked when the buffer was destroyed mid-build.
+		for (ThreadData& thread : threads)
+		{
+			for (MeshData* md : thread.meshes)
+				delete md;
+			thread.meshes.clear();
+		}
 	}
 
 	Vertex& VertexBuffer::GetCurrentVertex(IntType elementIndex, IntType threadId)

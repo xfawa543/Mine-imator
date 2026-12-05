@@ -36,6 +36,12 @@ namespace CppProject
 	Region::~Region()
 	{
 		Unload();
+		// S82: Unload() early-returns for LOAD_ERROR - free the lazy table here
+		if (loadedSections)
+		{
+			delete[] loadedSections;
+			loadedSections = nullptr;
+		}
 	}
 
 	void Region::Unload()
@@ -69,6 +75,13 @@ namespace CppProject
 		meshStatus = NOMESH;
 		generatedAmount = 0;
 		unload = false;
+
+		// S82: an unloaded region must not hold the ~200KB section table
+		if (loadedSections)
+		{
+			delete[] loadedSections;
+			loadedSections = nullptr;
+		}
 	}
 
 	void Region::Load(const WorldBox& box)
@@ -80,7 +93,11 @@ namespace CppProject
 		Unload();
 
 		memset(chunkStatus, 0, sizeof(chunkStatus));
-		memset(loadedSections, 0, sizeof(loadedSections));
+		// S82: allocate the section table on first load, reuse across loads
+		if (!loadedSections)
+			loadedSections = new Section*[REGION_SECTIONS_SIZE] {};
+		else
+			memset(loadedSections, 0, REGION_SECTIONS_SIZE * sizeof(Section*));
 		memset(adjacent, 0, sizeof(adjacent));
 		memset(generated, 0, sizeof(generated));
 
@@ -419,7 +436,7 @@ namespace CppProject
 		
 		// Find section
 		uint16_t sectionIndex = (((pos.y >> 4) - CHUNK_SECTION_MIN) << 10) + ((pos.z >> 4) << 5) + (pos.x >> 4);
-		Section* section = loadedSections[sectionIndex];
+		Section* section = loadedSections ? loadedSections[sectionIndex] : nullptr; // S82: lazy table
 		if (!section) // Not loaded
 			return { true, true, false, 0 }; // Solid
 

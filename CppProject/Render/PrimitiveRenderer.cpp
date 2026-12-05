@@ -102,7 +102,16 @@ namespace CppProject
 
 	void PrimitiveRenderer::SubmitBatch()
 	{
-		if (!vertices.Size() || !GFX->shader || !GFX->shader->IsLoaded())
+		// S82 FIX: an unavailable shader used to bail without clearing, so
+		// vertices/indices accumulated forever (shader hot-reload failure).
+		if (!GFX->shader || !GFX->shader->IsLoaded())
+		{
+			vertices.Clear();
+			indices.Clear();
+			currentIndex = 0;
+			return;
+		}
+		if (!vertices.Size())
 			return;
 
 		IntType vertSize = vertices.Size() * sizeof(PrimitiveVertex);

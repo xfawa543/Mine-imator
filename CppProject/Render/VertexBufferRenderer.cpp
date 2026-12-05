@@ -18,6 +18,11 @@ namespace CppProject
 		if (buffer->meshes.size() == 0)
 			return;
 
+		// S82 FIX: without a loaded shader SubmitBatch() bails without
+		// resetting, so numObjects kept climbing past objects[] (overflow).
+		if (!GFX->shader || !GFX->shader->IsLoaded())
+			return;
+
 		Mesh<>* mesh = buffer->meshes[0];
 
 		// Max triangles exceeded
@@ -42,8 +47,18 @@ namespace CppProject
 
 	void VertexBufferRenderer::SubmitBatch()
 	{
-		if (!currentBatch->numObjects || !GFX->shader || !GFX->shader->IsLoaded())
+		if (!currentBatch->numObjects)
 			return;
+
+		// S82 FIX: an unavailable shader used to bail without resetting the
+		// batch - the counters stayed set and Add() kept appending (growth +
+		// potential overflow). Drop the batch instead.
+		if (!GFX->shader || !GFX->shader->IsLoaded())
+		{
+			delete currentBatch;
+			currentBatch = new Batch;
+			return;
+		}
 
 		submitBatch = nullptr;
 

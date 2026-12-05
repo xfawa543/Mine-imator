@@ -56,7 +56,8 @@ extern uint64_t XrTileDebugMiss();
 extern uint64_t XrTileDebugTexBinds();
 extern uint64_t XrTileDebugRegistered();
 extern uint64_t XrTileDebugCore();
-extern void XrTileSetMeshData(const void* verts, const float* uvs, uint32_t count, uint64_t texId, float alpha, float emissive);
+extern void XrTileSetMeshData(const void* verts, const float* uvs, uint32_t count, uint64_t texId, float alpha, float emissive,
+	float mixR, float mixG, float mixB, float mixPct); // S79: per-draw mix travels to the fragment shader
 extern void XrTileSetLights(int amount, const float* data, float sx, float sy, float sz,
 	float ar, float ag, float ab, int tonemapper, float exposure, float gamma);
 extern void XrTileSetDefaultEmissive(float v); // S38
@@ -69,6 +70,8 @@ struct QueuedDraw {
 	uint64_t texFor = 0;     // S4v diag: set_tex_for id (names the tls)
 	float alpha = 1.0f;      // S4v: tl value_inherit[ALPHA]
 	float emissive = 0.0f;   // S38: tl value_inherit[EMISSIVE]
+	float mixColor[3] = { 0.f, 0.f, 0.f }; // S79: tl value_inherit[MIX_COLOR]
+	float mixPercent = 0.0f; // S79: tl value_inherit[MIX_PERCENT]
 	bool glow = false;       // S56: tl.glow
 	bool onlyGlow = false;   // S56: tl.only_render_glow
 	float glowColor[3];      // S56: tl.value_inherit[GLOW_COLOR]
@@ -534,8 +537,8 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 		XrHashU32(hsh, (uint32_t)numVerts); XrHashU32(hsh, (uint32_t)numIndices);
 		XrHashU32(hsh, (uint32_t)stride);
 		for (int k = 0; k < 3; k++) { uint32_t t; memcpy(&t, &s_drawTint[k], 4); XrHashU32(hsh, t); }
-		for (int k = 0; k < 3; k++) { uint32_t t; memcpy(&t, &s_drawMix[k], 4); XrHashU32(hsh, t); }
-		{ uint32_t t; memcpy(&t, &s_drawMixPercent, 4); XrHashU32(hsh, t); }
+		// S79: mix no longer baked into vertex RGB - not part of the cache
+		// key (vertex data is mix-independent now; more VBO cache hits).
 		{ uint32_t t; memcpy(&t, &s_drawAlpha, 4); XrHashU32(hsh, t); }
 		{ uint64_t t; memcpy(&t, &s_curUx, 8); hsh ^= t; hsh *= 1099511628211ULL; }
 		{ uint64_t t; memcpy(&t, &s_curUy, 8); hsh ^= t; hsh *= 1099511628211ULL; }
@@ -571,15 +574,15 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 		// S29: bake the per-tl/shape blend tint (native uBlendColor) into the
 		// vertex RGB. Alpha rides the uAlpha uniform (S4v); the byte here is
 		// informational only (the shader reads 3 color bytes).
+		// S79: vertex color = blend tint ONLY (native uBlendColor). The
+		// uMixColor/uMixPercent lerp happens per-FRAGMENT in the shader
+		// (native shader_color_fog_lights order: mix applied on the textured
+		// color BEFORE diffuse lighting) - the old S30 vertex-space bake
+		// left the texture visible through 100% mixes (the striped
+		// eye-white quads).
 		float fr = r * s_drawTint[0];
 		float fg = g * s_drawTint[1];
 		float fb = b * s_drawTint[2];
-		// S30: color mix (uMixColor/uMixPercent) - lerp toward the mix color.
-		if (s_drawMixPercent > 0.0f) {
-			fr = fr + (s_drawMix[0] - fr) * s_drawMixPercent;
-			fg = fg + (s_drawMix[1] - fg) * s_drawMixPercent;
-			fb = fb + (s_drawMix[2] - fb) * s_drawMixPercent;
-		}
 		const uint32_t r2 = (fr > 255.f) ? 255u : (uint32_t)(fr + 0.5f);
 		const uint32_t g2 = (fg > 255.f) ? 255u : (uint32_t)(fg + 0.5f);
 		const uint32_t b2 = (fb > 255.f) ? 255u : (uint32_t)(fb + 0.5f);
@@ -647,6 +650,8 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 	q.texFor = s_lastTexFor; // S4v diag
 	q.alpha = s_drawAlpha; // S4v
 	q.emissive = s_drawEmissive; // S38
+	q.mixColor[0] = s_drawMix[0]; q.mixColor[1] = s_drawMix[1]; q.mixColor[2] = s_drawMix[2]; // S79
+	q.mixPercent = s_drawMixPercent;
 	q.glow = (s_drawGlow > 0.5f); q.onlyGlow = (s_drawOnlyGlow > 0.5f); // S56
 	q.glowColor[0] = s_drawGlowColor[0]; q.glowColor[1] = s_drawGlowColor[1]; q.glowColor[2] = s_drawGlowColor[2]; // S56
 
@@ -762,6 +767,23 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 			s_meshCache[hsh] = e;
 			q.cookie = e->cookie;
 			s_meshCacheMisses++;
+			// S82: CPU byte budget for the ("immortal") mesh cache. Dynamic
+			// content gets fresh keys every frame and must never enter the
+			// cache (the s_seen gate), but long exports with many unique
+			// static meshes still grew without bound. XFAWA_CPUCACHE_BUDGET
+			// = MB (default 512, 0 = off): clear the whole cache on overflow
+			// (orphaned backend buffers are reclaimed by the VRAM eviction).
+			static size_t s_cpuCacheBytes = 0;
+			static int s_cpuBudget = -1;
+			if (s_cpuBudget < 0) {
+				const char* ce = getenv("XFAWA_CPUCACHE_BUDGET");
+				s_cpuBudget = (ce && *ce) ? atoi(ce) : 512;
+			}
+			s_cpuCacheBytes += e->verts.size() * sizeof(MeshRasterVertex) + e->idx.size() * 4 + e->uvs.size() * 4;
+			if (s_cpuBudget > 0 && s_cpuCacheBytes > (size_t)s_cpuBudget * 1024 * 1024) {
+				s_meshCache.clear();
+				s_cpuCacheBytes = 0;
+			}
 		}
 	}
 	// S4 debug: log the first mesh's first 4 UV pairs + texture key per frame.
@@ -926,20 +948,39 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	for (size_t i = 0; i < byteCount; i++) { hsh ^= rgba[i]; hsh *= 1099511628211ULL; }
 	static std::unordered_map<uint64_t, uint64_t> s_keyHash;   // key -> content hash
 	static std::unordered_map<uint64_t, uint64_t> s_hashOwner; // hash -> first key
+	static std::unordered_map<uint64_t, uint64_t> s_hashRefs;  // S82: hash -> key refcount (alias-aware deletes)
 	auto kh = s_keyHash.find(id);
 	if (kh != s_keyHash.end()) {
 		if (kh->second == hsh) return 1; // same key, same content - GL already correct
 		// Content changed for an existing key: fresh GL name so a possibly
 		// aliased texture is never mutated under other keys.
+		// S82 FIX: the replaced GL texture leaked here (no glDeleteTextures) -
+		// dynamic name-tag/text textures grew VRAM for the whole process.
+		// Delete it when this key was its last reference.
+		auto hr = s_hashRefs.find(kh->second);
+		const uint64_t oldHash = kh->second;
+		const uint64_t oldRefs = (hr != s_hashRefs.end()) ? hr->second : 1;
+		GLuint oldT = s_tex.count(id) ? s_tex[id] : 0;
 		GLuint nt = 0; glGenTextures(1, &nt); s_tex[id] = nt; kh->second = hsh;
+		if (hr != s_hashRefs.end()) {
+			if (oldRefs > 1) hr->second = oldRefs - 1;
+			else { s_hashRefs.erase(hr); s_hashOwner.erase(oldHash); }
+		}
+		if (oldT != 0 && oldT != 1 && oldRefs <= 1) {
+			glDeleteTextures(1, &oldT); // last reference gone - safe to free
+		}
 	} else {
 		s_keyHash[id] = hsh;
+		auto hr = s_hashRefs.find(hsh);
 		auto ho = s_hashOwner.find(hsh);
 		if (ho != s_hashOwner.end() && s_tex.count(ho->second)) {
 			s_tex[id] = s_tex[ho->second]; // alias identical content
+			if (hr != s_hashRefs.end()) hr->second++;
+			else s_hashRefs[hsh] = 2; // owner key + this alias
 			return 1;
 		}
 		GLuint nt = 0; glGenTextures(1, &nt); s_tex[id] = nt;
+		s_hashRefs[hsh] = 1;
 	}
 	s_hashOwner[hsh] = id;
 	GLuint t = s_tex[id];
@@ -1018,7 +1059,12 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	}
 	// S42: retention now byte-capped (was unbounded - name-tag re-uploads
 	// with fresh keys grew ~5GB of RAM per full export on a 4GB box).
-	if (byteCount <= 4194304) {
+	// S82: retention is diagnostic-only (f900 probes) - gate it behind
+	// XFAWA_TEX_DUMP so production exports don't pin up to 128MB of CPU
+	// texture copies for the whole process.
+	static int sRetainGate = -1;
+	if (sRetainGate < 0) { const char* e = getenv("XFAWA_TEX_DUMP"); sRetainGate = (e && atoi(e) == 1) ? 1 : 0; }
+	if (sRetainGate && byteCount <= 4194304) {
 		static size_t sDiagBytes = 0;
 		if (sDiagBytes + byteCount > 128ull * 1024 * 1024) {
 			s_diagTexData.clear(); s_diagTexSize.clear(); sDiagBytes = 0;
@@ -1314,6 +1360,37 @@ XRB_API int xr_bridge_read_frame(uint8_t* dst, int w, int h)
 	}
 	const uint32_t* px = s_backend->GetMeshPixels();
 	if (!px) return 0;
+	// S79b: env-gated frame dumps at the encoder handoff - these are the
+	// EXACT pixels x264 receives (the f900-probe readback was broken: it
+	// ran with read FBO = GL_NONE and captured the presented default
+	// framebuffer = black). XFAWA_FRAME_BMPS syntax:
+	//   "N"       first N rendered frames
+	//   "a-b"     frames a..b inclusive
+	//   "a-b:s"   frames a..b every s-th frame
+	// unset/0 = off.
+	{
+		static int s_fbA = -1, s_fbB = -1, s_fbS = 1, s_fbDone = 0;
+		if (s_fbA < 0) {
+			const char* e = getenv("XFAWA_FRAME_BMPS");
+			s_fbA = (e && *e) ? atoi(e) : 0;
+			s_fbB = s_fbA; s_fbS = 1;
+			if (e && *e) {
+				const char* dash = strchr(e, '-');
+				if (dash) {
+					s_fbB = atoi(dash + 1);
+					const char* colon = strchr(dash + 1, ':');
+					if (colon) s_fbS = (atoi(colon + 1) > 0) ? atoi(colon + 1) : 1;
+				}
+			}
+		}
+		if (s_fbA > 0 && s_exportFrame >= s_fbA && s_exportFrame <= s_fbB &&
+			((s_exportFrame - s_fbA) % s_fbS) == 0) {
+			char fp[MAX_PATH];
+			snprintf(fp, sizeof(fp), "%s\\f%d_encode.bmp", s_outDir.c_str(), s_exportFrame);
+			SaveBmp(fp, px, w, h);
+			s_fbDone++;
+		}
+	}
 	// S53: the backend reads back GL_RGBA. S53b: meshPixels_ was BOTTOM-UP
 	// raw and the flip was fused here. S78: the current lib returns
 	// TOP-DOWN rows (the fused reversal double-flipped - the export preview
@@ -1554,7 +1631,8 @@ XRB_API int xr_bridge_end_frame(int frameIndex)
 			LARGE_INTEGER pR0 = {};
 			if (profReg) QueryPerformanceCounter(&pR0);
 			XrTileSetMeshData(s_queue[q].verts.data(), s_queue[q].uvs.data(),
-				(uint32_t)s_queue[q].verts.size(), s_queue[q].texId, s_queue[q].alpha, s_queue[q].emissive);
+				(uint32_t)s_queue[q].verts.size(), s_queue[q].texId, s_queue[q].alpha, s_queue[q].emissive,
+				s_queue[q].mixColor[0], s_queue[q].mixColor[1], s_queue[q].mixColor[2], s_queue[q].mixPercent);
 			if (profReg) sProfReg += QpcMsSince(pR0);
 		}
 	}

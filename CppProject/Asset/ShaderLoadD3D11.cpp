@@ -23,7 +23,7 @@ namespace CppProject
         releaseAndReset(d3dPixelShader);
         releaseAndReset(d3dObjectBuffer);
         releaseAndReset(d3dStaticBuffer);
-        deleteAndReset(samplerRepeatData);
+        deleteArrayAndReset(samplerRepeatData); // S82 FIX: new int32_t[] pairs with delete[]
         samplerRepeatDataSize = 0;
 
         // Find varyings, create Vars struct
@@ -461,7 +461,7 @@ namespace CppProject
 
             D3DCheckError(D3DDevice->CreateInputLayout(elements.data(), elements.size(), vsData.Data(), vsData.Size(), &d3dInputLayout[vertexFormat]));
             for (D3D11_INPUT_ELEMENT_DESC& el : elements)
-                delete el.SemanticName;
+                delete[] el.SemanticName; // S82 FIX: allocated as new char[2]
         }
 
         // Create constant buffers
