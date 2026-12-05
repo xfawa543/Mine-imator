@@ -109,10 +109,23 @@ namespace CppProject
 		// the whole frame mixes toward the camera's MIX_COLOR by MIX_PERCENT
 		// when the camera's colors flag is on. The bridge has no overlay pass -
 		// the dll applies it on the CPU at readback.
+		// S83b FIX: render_camera_colors is COMPUTED in render_start (GML L68-75)
+		// and the bridge bypasses render_start - compute it here from the
+		// camera's own values (the regenerated CI globals lack the symbol).
 		{
 			VarType cam = global::_app->timeline_camera;
-			RealType ovPct = (global::render_camera_colors > 0) ? RealType(idVar(cam, value).Value(e_value_MIX_PERCENT)) : RealType(0);
-			RealType ovCol = (global::render_camera_colors > 0) ? RealType(idVar(cam, value).Value(e_value_MIX_COLOR)) : RealType(0);
+			VarType camv = idVar(cam, value);
+			const bool camColors = (RealType(camv.Value(e_value_ALPHA)) < 1.0 ||
+				RealType(camv.Value(e_value_EMISSIVE)) > 0.0 ||
+				RealType(camv.Value(e_value_MIX_COLOR)) != 0.0 ||
+				RealType(camv.Value(e_value_RGB_ADD)) != 0.0 ||
+				RealType(camv.Value(e_value_RGB_SUB)) != 0.0 ||
+				RealType(camv.Value(e_value_RGB_MUL)) != 16777215.0 ||
+				RealType(camv.Value(e_value_HSB_ADD)) != 0.0 ||
+				RealType(camv.Value(e_value_HSB_SUB)) != 0.0 ||
+				RealType(camv.Value(e_value_HSB_MUL)) != 16711680.0);
+			RealType ovPct = camColors ? RealType(camv.Value(e_value_MIX_PERCENT)) : RealType(0);
+			RealType ovCol = camColors ? RealType(camv.Value(e_value_MIX_COLOR)) : RealType(0);
 			lib_xr_bridge_set_overlay(ovCol, ovPct);
 		}
 		for (IntType i = IntType(0); i < ds_list_size(global::render_list); i++)
