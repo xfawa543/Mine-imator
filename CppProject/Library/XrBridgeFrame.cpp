@@ -296,20 +296,14 @@ namespace CppProject
 									}
 								}
 								MatrixType sm = xr_bridge_shape_matrix_at(tl, sid, si);
-								// S83 FIX (native render_world_model_part L291-294):
-								// when the shape has its own TL in render_list,
-								// rendermatrix = shape.matrix * matrix_render(TL) -
-								// a MULTIPLICATION, for EVERY shape. The old S72
-								// code replaced the matrix and gated it on the
-								// "Eyelid" name - Pupils/Eyes/Cheek shapes with
-								// keyframed scale animations rendered at their
-								// static matrices (the vertical stretch at the eyes).
-								MatrixType stm;
-								MatrixType rm;
-								if (xr_bridge_shape_tl_matrix(sid, stm))
-									rm = matrix_multiply(sm, stm);
-								else
-									rm = matrix_multiply(sm, m); // no own TL: parent world matrix
+								// S83b FIX: native render_world_tl L260 passes
+								// tlobject = self - EVERY shape of the part uses
+								// shape.matrix * matrix_render(THIS tl). The S72
+								// "Eyelid" replacement hack and the S83 per-shape
+								// render_list scan (t == sid) both deviated: the
+								// scan collided with unrelated instance ids (the
+								// missing Yo right hand / paper sword / lights).
+								MatrixType rm = matrix_multiply(sm, m);
 								ArrType sflags = xr_bridge_shape_flags_at(tl, sid, si);
 								if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
 								{
@@ -626,27 +620,6 @@ namespace CppProject
 			}
 		}
 		return Matrix::Identity();
-	}
-
-	// S72/S83: the shape's own TL world matrix (native-composed, carries the
-	// TL's keyframed POS/ROT/SCA - the eyelids' blink scale lives here).
-	// Scans render_list for the TL with instance id == sid. S83 FIX: the
-	// "Eyelid" name gate dropped Pupils/Eyes/Cheek shapes (the vertical
-	// stretch at the eyes); native resolves the shape's TL by instance
-	// without a name filter.
-	static bool xr_bridge_shape_tl_matrix(const VarType& sid, MatrixType& out)
-	{
-		IntType n = ds_list_size(global::render_list);
-		for (IntType i = IntType(0); i < n; i++)
-		{
-			VarType t = DsList(global::render_list).Value(i);
-			if (t == sid)
-			{
-				out = idMat(t, matrix_render);
-				return true;
-			}
-		}
-		return false;
 	}
 
 	// S4i DIAG helper: per-shape flags for the native transform chain.
