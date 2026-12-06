@@ -828,6 +828,18 @@ namespace CppProject
 										VarType stex = -IntType(1);
 										withOne (Object, idVar(rtl, temp), self->id)
 											stex = temp_get_shape_tex(temp_get_shape_texobj(self, stexobj));
+										// S83 DIAG: what did the chain resolve for the
+										// same-named surface shapes (the black 16x16 cells)?
+										if (s_gmlFrame >= IntType(174) && s_gmlFrame <= IntType(175))
+										{
+											IntType tf5 = file_text_open_append(prefix + "_tlcensus.txt");
+											if (tf5 > IntType(0))
+											{
+												file_text_write_string(tf5, "SREG f=" + string(s_gmlFrame) + " id=" + string(rtl) + " stex=" + string(stex) + " exists=" + string(sprite_exists(stex)) + " w=" + string(sprite_get_width(stex)) + " h=" + string(sprite_get_height(stex)));
+												file_text_writeln(tf5);
+												file_text_close(tf5);
+											}
+										}
 										if (stex > IntType(0) && sprite_exists(stex))
 											lib_xr_bridge_reg_shape(rtl, stex);
 									}
