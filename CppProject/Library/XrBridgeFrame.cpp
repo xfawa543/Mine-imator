@@ -58,6 +58,7 @@ namespace CppProject
 		// (defined in XrBridgeLoader.cpp; optional in older dlls).
 		extern RealType lib_xr_bridge_set_draw_colors_ext(RealType rgbAdd, RealType rgbSub, RealType hsbAdd, RealType hsbSub, RealType hsbMul);
 		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
+		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
 		s_gmlFrame += IntType(1);
 		if (!s_bridgeReady)
 		{
@@ -234,6 +235,17 @@ namespace CppProject
 			// COLOR_GLOW pass, never in the main color pass.
 			if (idVar(tl, glow) > 0 && idVar(tl, only_render_glow) > 0)
 				continue;
+			// S83b: per-object culling. The mesh windings differ per builder
+			// (empirical): the eyelid CUBES need cull FRONT (the blocking
+			// wall is CCW - culling it reveals the pupil); the SURFACE/shape
+			// quads are CCW-front and need cull BACK (cull FRONT deleted
+			// them). 0=off 1=front 2=back.
+			IntType cullMode = IntType(1);
+			if (idVar(tl, type) == e_tl_type_SURFACE || idVar(tl, type) == e_tl_type_SHAPE ||
+				idVar(tl, type) == e_tl_type_CONE || idVar(tl, type) == e_tl_type_CYLINDER ||
+				idVar(tl, type) == e_tl_type_SPHERE)
+				cullMode = IntType(2);
+			lib_xr_bridge_set_draw_cull(cullMode);
 			// S78h TRACE: per-tl draw-loop progress (crash at the camera cut
 			// frame ~174 - the last DRAW line before death names the tl).
 			if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
