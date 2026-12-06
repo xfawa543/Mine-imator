@@ -172,10 +172,12 @@ namespace CppProject
 				}
 			}
 			// S71 DIAG: pupil/eye/ITEM visibility trace over the eye segment.
-			if (s_gmlFrame >= IntType(575) && s_gmlFrame <= IntType(595))
+			// S83b: also the surface segment (the missing same-named surfaces).
+			if ((s_gmlFrame >= IntType(575) && s_gmlFrame <= IntType(595)) ||
+				(s_gmlFrame >= IntType(174) && s_gmlFrame <= IntType(175)))
 			{
 				StringType nl71 = string_lower(idVar(tl, name));
-				if (string_pos("pupil", nl71) > IntType(0) || string_pos("eye", nl71) > IntType(0) || idVar(tl, type) == e_tl_type_ITEM)
+				if (string_pos("pupil", nl71) > IntType(0) || string_pos("eye", nl71) > IntType(0) || idVar(tl, type) == e_tl_type_ITEM || idVar(tl, type) == e_tl_type_SURFACE)
 				{
 					RealType culled = IntType(0);
 					StringType cullReason = "-";
