@@ -238,12 +238,14 @@ namespace CppProject
 			// S83b: per-object culling. The mesh windings differ per builder
 			// (empirical): the eyelid CUBES need cull FRONT (the blocking
 			// wall is CCW - culling it reveals the pupil); the SURFACE/shape
-			// quads are CCW-front and need cull BACK (cull FRONT deleted
-			// them). 0=off 1=front 2=back.
+			// quads AND the SCENERY/BLOCK vbuffers are CCW-front and need
+			// cull BACK (cull FRONT deleted them = the black frames).
+			// 0=off 1=front 2=back.
 			IntType cullMode = IntType(1);
 			if (idVar(tl, type) == e_tl_type_SURFACE || idVar(tl, type) == e_tl_type_SHAPE ||
 				idVar(tl, type) == e_tl_type_CONE || idVar(tl, type) == e_tl_type_CYLINDER ||
-				idVar(tl, type) == e_tl_type_SPHERE)
+				idVar(tl, type) == e_tl_type_SPHERE || idVar(tl, type) == e_tl_type_SCENERY ||
+				idVar(tl, type) == e_tl_type_BLOCK)
 				cullMode = IntType(2);
 			lib_xr_bridge_set_draw_cull(cullMode);
 			// S78h TRACE: per-tl draw-loop progress (crash at the camera cut
