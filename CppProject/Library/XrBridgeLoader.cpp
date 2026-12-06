@@ -95,8 +95,10 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	// in older xr_bridge.dll builds).
 	typedef void (*XrSetColorsExtFn)(double, double, double, double, double);
 	typedef void (*XrSetOverlayFn)(double, double);
+	typedef void (*XrSetCullFn)(double);
 	static XrSetColorsExtFn s_setColorsExt = nullptr;
 	static XrSetOverlayFn s_setOverlay = nullptr;
+	static XrSetCullFn s_setDrawCull = nullptr;
 	static int s_frameIndex = 0;
 
 	static bool LoadBridge()
@@ -137,6 +139,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	// S83: optional - absent in older dlls
 	s_setColorsExt = (XrSetColorsExtFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_colors_ext");
 	s_setOverlay = (XrSetOverlayFn)GetProcAddress(s_bridge, "xr_bridge_set_overlay");
+	s_setDrawCull = (XrSetCullFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_cull");
 		s_setDrawColor = (XrSetColorFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_color");
 		s_setDrawMix = (XrSetMixFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_mix");
 		// S77: the item's keyframed scale (optional; absent in older dlls)
@@ -523,6 +526,19 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		if (s_setOverlay)
 		{
 			s_setOverlay((double)color, (double)percent);
+			return 1;
+		}
+		return 0;
+	}
+
+	// S83b: the per-object culling flag (native render_set_culling(!backfaces)).
+	// cull=1: enable back-face culling (bridge winding: cull FRONT);
+	// cull=0: no culling (double-sided objects). Optional export.
+	RealType lib_xr_bridge_set_draw_cull(RealType cull)
+	{
+		if (s_setDrawCull)
+		{
+			s_setDrawCull((double)cull);
 			return 1;
 		}
 		return 0;
