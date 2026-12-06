@@ -832,7 +832,8 @@ namespace CppProject
 										// same-named surface shapes (the black 16x16 cells)?
 										if (s_gmlFrame >= IntType(174) && s_gmlFrame <= IntType(175))
 										{
-											IntType tf5 = file_text_open_append(prefix + "_tlcensus.txt");
+											StringType regPrefix = environment_get_variable("XR_BRIDGE");
+											IntType tf5 = file_text_open_append(regPrefix + "_tlcensus.txt");
 											if (tf5 > IntType(0))
 											{
 												file_text_write_string(tf5, "SREG f=" + string(s_gmlFrame) + " id=" + string(rtl) + " stex=" + string(stex) + " exists=" + string(sprite_exists(stex)) + " w=" + string(sprite_get_width(stex)) + " h=" + string(sprite_get_height(stex)));
