@@ -564,6 +564,21 @@ namespace CppProject
 
 				default:
 				{
+					// S83 DIAG: why same-named surface tl objects skip the draw
+					if (s_gmlFrame >= IntType(174) && s_gmlFrame <= IntType(175))
+					{
+						VarType tmpv = idVar(tl, temp);
+						VarType svb = (tmpv == null_) ? VarType(null_) : idVar(tmpv, shape_vbuffer);
+						bool svbReal = (svb != null_ && !is_undefined(svb));
+						bool svbEmpty = (svbReal && vbuffer_is_empty(svb));
+						IntType tf4 = file_text_open_append(prefix + "_tlcensus.txt");
+						if (tf4 > IntType(0))
+						{
+							file_text_write_string(tf4, "SDEF f=" + string(s_gmlFrame) + " i=" + string(i) + " id=" + string(tl) + " type=" + string(idVar(tl, type)) + " name=" + string(idVar(tl, name)) + " temp=" + string(tmpv != null_) + " svbReal=" + string(svbReal) + " svbEmpty=" + string(svbEmpty));
+							file_text_writeln(tf4);
+							file_text_close(tf4);
+						}
+					}
 					if (idVar(tl, temp) != null_ && !is_undefined(idVar(idVar(tl, temp), shape_vbuffer)))
 					{
 						// S4h: render_world_shape applies face_camera ONLY for
