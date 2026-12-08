@@ -198,6 +198,17 @@ namespace CppProject
 
 	void AppWindow::closeEvent(QCloseEvent* event)
 	{
+		// S86b: a close during a bridge export (X button / taskkill) must
+		// NOT tear down the process - the mp4 would lose its trailer and be
+		// unplayable. Defer to the bridge frame hook: it runs the normal
+		// export_done_movie path, then re-closes this window.
+		if (global::_app && string(global::_app->window_state) == "export_movie")
+		{
+			extern void XrBridgeRequestCloseFinalize();
+			XrBridgeRequestCloseFinalize();
+			event->ignore();
+			return;
+		}
 		// Confirm close
 		if (App->mainWindow == this)
 		{

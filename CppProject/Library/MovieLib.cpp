@@ -520,6 +520,14 @@ namespace CppProject
 				FindSurface(global::_app->export_surface)->frameBuffer->CopyColorData(videoFrameData);
 			uint8_t* inData[1] = { videoFrameData }; // RGBA have one plane
 			int inLinesize[1] = { 4 * (int)videoWidth }; // RGBA stride
+			// S88c: the encode-time pixel ground truth - the read_frame
+			// handoff logged RED at frame 174 while the mp4 showed GRAY;
+			// log what videoFrameData actually holds at the sws call.
+			if (videoFrameNum == 174 || (videoFrameNum % 60) == 0)
+			{
+				const long ctr = (long)(videoHeight / 2) * videoWidth + videoWidth / 2;
+				log({ "XR movie f=" + string(videoFrameNum) + " center=(R=" + string((int)videoFrameData[ctr * 4 + 2]) + ",G=" + string((int)videoFrameData[ctr * 4 + 1]) + ",B=" + string((int)videoFrameData[ctr * 4]) + ")" });
+			}
 			sws_scale(videoSwsContext, inData, inLinesize, 0, videoHeight, videoFrame->data, videoFrame->linesize);
 			
 			// Submit frame and encode

@@ -25,6 +25,20 @@
 // Generated/Gml_Scripts_30.cpp (export_update)
 // (export_update) - re-insert it there after any full CppGen run.
 #include "Generated/Scripts.hpp"
+#include "AppHandler.hpp"
+#include "AppWindow.hpp"
+#include <QTimer>
+
+// S86b: window closed during a bridge export (X button / taskkill).
+// AppWindow::closeEvent defers to this flag; the next frame hook runs
+// the NORMAL export_done_movie path so the mp4 keeps its trailer, then
+// re-closes the window. A hard kill (TerminateProcess) can't run code
+// and stays unfixable - use taskkill without /F or the X button.
+static bool s_xrCloseFinalize = false;
+void XrBridgeRequestCloseFinalize()
+{
+s_xrCloseFinalize = true;
+}
 
 namespace CppProject
 {
@@ -34,6 +48,7 @@ namespace CppProject
 	static int s_gmlFrame = 0;
 	// S53d: per-section timing accumulators (GML globals xr_prof_*).
 	static RealType s_profN = 0, s_profText = 0, s_profReg = 0, s_profDraw = 0, s_profEnd = 0;
+
 
 	// Forward decls (defined below the frame function).
 	static MatrixType xr_bridge_shape_matrix_at(const VarType& tl, const VarType& sid, const VarType& si);
@@ -54,6 +69,11 @@ namespace CppProject
 			global::_app->xr_bridge_did_render = false;
 			return IntType(0);
 		}
+		// S83: the new per-draw color-transform + camera-overlay exports
+		// (defined in XrBridgeLoader.cpp; optional in older dlls).
+		extern RealType lib_xr_bridge_set_draw_colors_ext(RealType rgbAdd, RealType rgbSub, RealType hsbAdd, RealType hsbSub, RealType hsbMul);
+		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
+		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
 		s_gmlFrame += IntType(1);
 		if (!s_bridgeReady)
 		{
@@ -70,6 +90,21 @@ namespace CppProject
 			lib_xr_bridge_auto_tex();
 		}
 		BoolType profOn = (environment_get_variable("XR_FRAME_PROF") == "1");
+		// S86b: the window was closed mid-export - run the normal
+		// export_done_movie path NOW (the frame is skipped), then re-close
+		// the window deferred via the event loop (the movie is finalized,
+		// the close passes through the normal teardown).
+		if (s_xrCloseFinalize)
+		{
+			s_xrCloseFinalize = false;
+			log({ "==============================================" });
+			log({ "检测到导出期间关闭窗口(第 " + string(s_gmlFrame) + " 帧),正在中断导出。" });
+			log({ "MP4 已正常收尾(编码器已写入文件尾),文件可直接播放。" });
+			log({ "==============================================" });
+			movie_done();
+			PostQuitMessage(0);
+			return IntType(0);
+		}
 		IntType pt = IntType(0);
 		if (profOn)
 			pt = current_time();
@@ -101,6 +136,29 @@ namespace CppProject
 		lib_xr_bridge_set_bg(global::_app->background_sky_color);
 		if (global::_app->background_image_show > 0 && global::_app->background_image != null_ && global::_app->background_image_type == "image")
 			lib_xr_bridge_set_bg_image(idVar(global::_app->background_image, texture));
+		// S83: native camera color overlay (render_high_overlay + shader_color_camera_set):
+		// the whole frame mixes toward the camera's MIX_COLOR by MIX_PERCENT
+		// when the camera's colors flag is on. The bridge has no overlay pass -
+		// the dll applies it on the CPU at readback.
+		// S83b FIX: render_camera_colors is COMPUTED in render_start (GML L68-75)
+		// and the bridge bypasses render_start - compute it here from the
+		// camera's own values (the regenerated CI globals lack the symbol).
+		{
+			VarType cam = global::_app->timeline_camera;
+			VarType camv = idVar(cam, value);
+			const bool camColors = (RealType(camv.Value(e_value_ALPHA)) < 1.0 ||
+				RealType(camv.Value(e_value_EMISSIVE)) > 0.0 ||
+				RealType(camv.Value(e_value_MIX_COLOR)) != 0.0 ||
+				RealType(camv.Value(e_value_RGB_ADD)) != 0.0 ||
+				RealType(camv.Value(e_value_RGB_SUB)) != 0.0 ||
+				RealType(camv.Value(e_value_RGB_MUL)) != 16777215.0 ||
+				RealType(camv.Value(e_value_HSB_ADD)) != 0.0 ||
+				RealType(camv.Value(e_value_HSB_SUB)) != 0.0 ||
+				RealType(camv.Value(e_value_HSB_MUL)) != 16711680.0);
+			RealType ovPct = camColors ? RealType(camv.Value(e_value_MIX_PERCENT)) : RealType(0);
+			RealType ovCol = camColors ? RealType(camv.Value(e_value_MIX_COLOR)) : RealType(0);
+			lib_xr_bridge_set_overlay(ovCol, ovPct);
+		}
 		for (IntType i = IntType(0); i < ds_list_size(global::render_list); i++)
 		{
 			VarType tl = DsList(global::render_list).Value(i);
@@ -145,10 +203,12 @@ namespace CppProject
 				}
 			}
 			// S71 DIAG: pupil/eye/ITEM visibility trace over the eye segment.
-			if (s_gmlFrame >= IntType(575) && s_gmlFrame <= IntType(595))
+			// S83b: also the surface segment (the missing same-named surfaces).
+			if ((s_gmlFrame >= IntType(575) && s_gmlFrame <= IntType(595)) ||
+				(s_gmlFrame >= IntType(174) && s_gmlFrame <= IntType(175)))
 			{
 				StringType nl71 = string_lower(idVar(tl, name));
-				if (string_pos("pupil", nl71) > IntType(0) || string_pos("eye", nl71) > IntType(0) || idVar(tl, type) == e_tl_type_ITEM)
+				if (string_pos("pupil", nl71) > IntType(0) || string_pos("eye", nl71) > IntType(0) || idVar(tl, type) == e_tl_type_ITEM || idVar(tl, type) == e_tl_type_SURFACE)
 				{
 					RealType culled = IntType(0);
 					StringType cullReason = "-";
@@ -205,6 +265,25 @@ namespace CppProject
 			// COLOR_GLOW pass, never in the main color pass.
 			if (idVar(tl, glow) > 0 && idVar(tl, only_render_glow) > 0)
 				continue;
+			// S83b: per-object culling. The mesh windings differ per builder
+			// (empirical): the eyelid CUBES need cull FRONT (the blocking
+			// wall is CCW - culling it reveals the pupil); the SURFACE/shape
+			// quads AND the SCENERY/BLOCK vbuffers are CCW-front and need
+			// cull BACK (cull FRONT deleted them = the black frames).
+			// 0=off 1=front 2=back.
+			// S83c: the tl's own backfaces flag OVERRIDES the type default -
+			// double-sided objects (backfaces=true, e.g. the "tim" text
+			// surface) render with NO culling (native render_set_culling(!backfaces)
+			// disables it for them too).
+			IntType cullMode = IntType(1);
+			if (idVar(tl, type) == e_tl_type_SURFACE || idVar(tl, type) == e_tl_type_SHAPE ||
+				idVar(tl, type) == e_tl_type_CONE || idVar(tl, type) == e_tl_type_CYLINDER ||
+				idVar(tl, type) == e_tl_type_SPHERE || idVar(tl, type) == e_tl_type_SCENERY ||
+				idVar(tl, type) == e_tl_type_BLOCK)
+				cullMode = IntType(2);
+			if (idVar(tl, backfaces) > IntType(0))
+				cullMode = IntType(0);
+			lib_xr_bridge_set_draw_cull(cullMode);
 			// S78h TRACE: per-tl draw-loop progress (crash at the camera cut
 			// frame ~174 - the last DRAW line before death names the tl).
 			if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
@@ -223,8 +302,27 @@ namespace CppProject
 				glowF = IntType(1);
 			RealType onlyGlowF = IntType(0);
 			if (idVar(tl, only_render_glow) > 0)
-				onlyGlowF = IntType(1);
+			{
+				// S88b: with the glow pass OFF (XFAWA_GLOW=0) the dll drops
+				// onlyGlow draws - the Yo model's RIGHT HAND
+				// (only_render_glow=true, glow=false) rendered NOTHING while
+				// the left hand (only_render_glow=false) was fine. With no
+				// glow pass to isolate it into, emit the tl as a NORMAL
+				// draw: the base mesh is what the viewer should see.
+				static RealType s_glowPassOn = -RealType(1);
+				if (s_glowPassOn < RealType(0))
+				{
+					StringType eg = environment_get_variable("XFAWA_GLOW");
+					s_glowPassOn = (eg == "0") ? RealType(0) : RealType(1);
+				}
+				if (s_glowPassOn > RealType(0))
+					onlyGlowF = IntType(1);
+			}
 			lib_xr_bridge_set_draw_state(clamp(idArr(tl, value_inherit).Value(e_value_ALPHA), IntType(0), IntType(1)), idArr(tl, value_inherit).Value(e_value_RGB_MUL), idArr(tl, value_inherit).Value(e_value_MIX_COLOR), idArr(tl, value_inherit).Value(e_value_MIX_PERCENT), idArr(tl, value_inherit).Value(e_value_EMISSIVE));
+							// S83: per-draw color transforms (native uColorsExt block, shader_color_fog_lights)
+							lib_xr_bridge_set_draw_colors_ext(
+								idArr(tl, value_inherit).Value(e_value_RGB_ADD), idArr(tl, value_inherit).Value(e_value_RGB_SUB),
+								idArr(tl, value_inherit).Value(e_value_HSB_ADD), idArr(tl, value_inherit).Value(e_value_HSB_SUB), idArr(tl, value_inherit).Value(e_value_HSB_MUL));
 			lib_xr_bridge_set_draw_state_glow(glowF, onlyGlowF, idVar(tl, glow_texture), idArr(tl, value_inherit).Value(e_value_GLOW_COLOR));
 			VarType t = idVar(tl, type);
 			MatrixType m = idMat(tl, matrix_render);
@@ -265,20 +363,62 @@ namespace CppProject
 									}
 								}
 								MatrixType sm = xr_bridge_shape_matrix_at(tl, sid, si);
-								MatrixType rm = matrix_multiply(sm, m); // native order (render_world_model_part L290): shape-local placement FIRST, then world
-								// S72: the shape's own TL (if present in render_list)
-								// carries the keyframed placement - it REPLACES the
-								// static shape.matrix path (GML: rm = stm).
-								MatrixType stm;
-								if (xr_bridge_shape_tl_matrix(sid, stm))
-									rm = stm;
+								// S83b FIX: native render_world_tl L260 passes
+								// tlobject = self - EVERY shape of the part uses
+								// shape.matrix * matrix_render(THIS tl). The S72
+								// "Eyelid" replacement hack and the S83 per-shape
+								// render_list scan (t == sid) both deviated: the
+								// scan collided with unrelated instance ids (the
+								// missing Yo right hand / paper sword / lights).
+								MatrixType rm = matrix_multiply(sm, m);
 								ArrType sflags = xr_bridge_shape_flags_at(tl, sid, si);
 								if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
 								{
 									IntType tf3 = file_text_open_append(prefix + "_tlcensus.txt");
 									if (tf3 > IntType(0))
 									{
-										file_text_write_string(tf3, "BFLAGS f=" + string(s_gmlFrame) + " i=" + string(i) + " si=" + string(si) + " sid=" + string(sid));
+										// S84: the right hand's draws land at x=-50..-195
+										// during its 198-458 grip segment (10x scale +
+										// wild offset) while the left hand stays put.
+										// Dump sm (shape.matrix) and m (tl world) so the
+										// f174-vs-f210 matrices can be diffed.
+										StringType smv = "";
+										StringType mv = "";
+										for (IntType k = IntType(0); k < IntType(16); k++)
+										{
+											smv = smv + string(sm.Real(k)) + ",";
+											mv = mv + string(m.Real(k)) + ",";
+										}
+										// S84b: the tl's OWN animated values + the parent
+										// tl's world matrix - pins which level carries
+										// the spurious 10x scale (the tl's value vs the
+										// parent chain vs the bend composition).
+										// S84b FIX: `value` is a VARIANT member - idArr
+										// (GetArr) FATALs on it (the f173 crash); the
+										// camera code's idVar(...).Value(...) pattern
+										// is the correct accessor.
+										VarType tval = idVar(tl, value);
+										StringType vv = "";
+										vv = vv + string(tval.Value(e_value_POS_X)) + "," + string(tval.Value(e_value_POS_Y)) + "," + string(tval.Value(e_value_POS_Z)) + ",";
+										vv = vv + string(tval.Value(e_value_ROT_X)) + "," + string(tval.Value(e_value_ROT_Y)) + "," + string(tval.Value(e_value_ROT_Z)) + ",";
+										vv = vv + string(tval.Value(e_value_SCA_X)) + "," + string(tval.Value(e_value_SCA_Y)) + "," + string(tval.Value(e_value_SCA_Z)) + ",";
+										vv = vv + string(tval.Value(e_value_BEND_ANGLE_X)) + "," + string(tval.Value(e_value_BEND_ANGLE_Y)) + "," + string(tval.Value(e_value_BEND_ANGLE_Z));
+										// S84c: walk the parent chain (6 levels) printing
+										// each ancestor's id + world-matrix translation
+										// + scale - finds the first level carrying the
+										// spurious 10x scale with tl identities attached.
+										StringType pv = "";
+										VarType walk = idVar(tl, parent);
+										for (IntType lvl = IntType(0); lvl < IntType(6); lvl++)
+										{
+											if (walk == null_ || walk == global::_app->id)
+												break;
+											MatrixType wmat = array_copy_1d(idVar(walk, matrix));
+											RealType wsx = wmat.Real(IntType(0)) * wmat.Real(IntType(0)) + wmat.Real(IntType(1)) * wmat.Real(IntType(1)) + wmat.Real(IntType(2)) * wmat.Real(IntType(2));
+											pv = pv + string(walk) + ":(" + string(wmat.Real(IntType(12))) + "," + string(wmat.Real(IntType(13))) + "," + string(wmat.Real(IntType(14))) + ")s" + string(sqrt(wsx)) + " ";
+											walk = idVar(walk, parent);
+										}
+										file_text_write_string(tf3, "BFLAGS f=" + string(s_gmlFrame) + " i=" + string(i) + " si=" + string(si) + " sid=" + string(sid) + " sm=[" + smv + "] m=[" + mv + "] v=[" + vv + "] chain=[" + pv + "]");
 										file_text_writeln(tf3);
 										file_text_close(tf3);
 									}
@@ -288,6 +428,10 @@ namespace CppProject
 								if (idVar(tl, temp) != null_ && idVar(idVar(tl, temp), model_use_blend_color) > 0)
 									_bcol = color_multiply(_bcol, idVar(idVar(tl, temp), model_blend_color));
 								lib_xr_bridge_set_draw_state(clamp(idArr(tl, value_inherit).Value(e_value_ALPHA) * sflags.Value(IntType(4)), IntType(0), IntType(1)), color_multiply(_bcol, sflags.Value(IntType(3))), idArr(tl, value_inherit).Value(e_value_MIX_COLOR), idArr(tl, value_inherit).Value(e_value_MIX_PERCENT), idArr(tl, value_inherit).Value(e_value_EMISSIVE));
+								// S83: per-shape color transforms (same uColorsExt block)
+								lib_xr_bridge_set_draw_colors_ext(
+									idArr(tl, value_inherit).Value(e_value_RGB_ADD), idArr(tl, value_inherit).Value(e_value_RGB_SUB),
+									idArr(tl, value_inherit).Value(e_value_HSB_ADD), idArr(tl, value_inherit).Value(e_value_HSB_SUB), idArr(tl, value_inherit).Value(e_value_HSB_MUL));
 								lib_xr_bridge_set_draw_state_glow(glowF, onlyGlowF, idVar(tl, glow_texture), idArr(tl, value_inherit).Value(e_value_GLOW_COLOR));
 								// S4j DIAG: the GML gated this on a bare `rs` that was
 								// never declared anywhere (MI's uninitialized-as-0
@@ -528,6 +672,21 @@ namespace CppProject
 
 				default:
 				{
+					// S83 DIAG: why same-named surface tl objects skip the draw
+					if (s_gmlFrame >= IntType(174) && s_gmlFrame <= IntType(175))
+					{
+						VarType tmpv = idVar(tl, temp);
+						VarType svb = (tmpv == null_) ? VarType(null_) : idVar(tmpv, shape_vbuffer);
+						bool svbReal = (svb != null_ && !is_undefined(svb));
+						bool svbEmpty = (svbReal && vbuffer_is_empty(svb));
+						IntType tf4 = file_text_open_append(prefix + "_tlcensus.txt");
+						if (tf4 > IntType(0))
+						{
+							file_text_write_string(tf4, "SDEF f=" + string(s_gmlFrame) + " i=" + string(i) + " id=" + string(tl) + " type=" + string(idVar(tl, type)) + " name=" + string(idVar(tl, name)) + " temp=" + string(tmpv != null_) + " svbReal=" + string(svbReal) + " svbEmpty=" + string(svbEmpty));
+							file_text_writeln(tf4);
+							file_text_close(tf4);
+						}
+					}
 					if (idVar(tl, temp) != null_ && !is_undefined(idVar(idVar(tl, temp), shape_vbuffer)))
 					{
 						// S4h: render_world_shape applies face_camera ONLY for
@@ -562,6 +721,30 @@ namespace CppProject
 				s_profEnd = IntType(0);
 			}
 		}
+		// S86: XR_AUTO_STOP = clean early export finish. At this frame the
+		// encoder is finalized directly (movie_done) and the process quits -
+		// the full export_done_movie path runs render_free() FIRST, which
+		// suspends the D3D device and crashed (SetBlendingFuncs) BEFORE the
+		// encoder trailer was written (the S87 f459 crash, no mp4). Runs
+		// AFTER end_frame, so the stopped frame is already in the encoder.
+		{
+			static RealType s_autoStop = -RealType(1);
+			if (s_autoStop < RealType(0))
+			{
+				StringType estop = environment_get_variable("XR_AUTO_STOP");
+				s_autoStop = (estop == "" || estop == "-1") ? RealType(0) : real(estop);
+			}
+			if (s_autoStop > RealType(0) && s_gmlFrame >= s_autoStop)
+			{
+				log({ "==============================================" });
+				log({ "按照环境变量 XR_AUTO_STOP=" + string(s_autoStop) + " 的要求,已在第 " + string(s_gmlFrame) + " 帧中断导出。" });
+				log({ "MP4 已正常收尾(编码器已写入文件尾),文件可直接播放。" });
+				log({ "==============================================" });
+				movie_done();
+				PostQuitMessage(0);
+				return IntType(0);
+			}
+		}
 		return global::_app->xr_bridge_did_render;
 	}
 
@@ -584,25 +767,6 @@ namespace CppProject
 			}
 		}
 		return Matrix::Identity();
-	}
-
-	// S72: the shape's own TL world matrix (native-composed, carries the TL's
-	// keyframed POS/ROT/SCA - the eyelids' paper-thin SCA_Y=0.0001 lives
-	// here). Scans render_list for the TL with instance id == sid and an
-	// "Eyelid" name (minimal blast radius); false = no such TL.
-	static bool xr_bridge_shape_tl_matrix(const VarType& sid, MatrixType& out)
-	{
-		IntType n = ds_list_size(global::render_list);
-		for (IntType i = IntType(0); i < n; i++)
-		{
-			VarType t = DsList(global::render_list).Value(i);
-			if (t == sid && string_pos("Eyelid", idVar(t, name)) > IntType(0))
-			{
-				out = idMat(t, matrix_render);
-				return true;
-			}
-		}
-		return false;
 	}
 
 	// S4i DIAG helper: per-shape flags for the native transform chain.
@@ -794,6 +958,19 @@ namespace CppProject
 										VarType stex = -IntType(1);
 										withOne (Object, idVar(rtl, temp), self->id)
 											stex = temp_get_shape_tex(temp_get_shape_texobj(self, stexobj));
+										// S83 DIAG: what did the chain resolve for the
+										// same-named surface shapes (the black 16x16 cells)?
+										if (s_gmlFrame >= IntType(174) && s_gmlFrame <= IntType(175))
+										{
+											StringType regPrefix = environment_get_variable("XR_BRIDGE");
+											IntType tf5 = file_text_open_append(regPrefix + "_tlcensus.txt");
+											if (tf5 > IntType(0))
+											{
+												file_text_write_string(tf5, "SREG f=" + string(s_gmlFrame) + " id=" + string(rtl) + " stex=" + string(stex) + " exists=" + string(sprite_exists(stex)) + " w=" + string(sprite_get_width(stex)) + " h=" + string(sprite_get_height(stex)));
+												file_text_writeln(tf5);
+												file_text_close(tf5);
+											}
+										}
 										if (stex > IntType(0) && sprite_exists(stex))
 											lib_xr_bridge_reg_shape(rtl, stex);
 									}

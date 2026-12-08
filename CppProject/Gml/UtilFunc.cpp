@@ -167,6 +167,7 @@ namespace CppProject
 			file.close();
 			App->HttpResponse(request);
 		});
+		return App->httpNextId++;
 	}
 
 	IntType http_get(StringType url)

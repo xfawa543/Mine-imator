@@ -91,6 +91,14 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	static XrSetColorFn s_setDrawEmissive = nullptr; // S38: optional (older dlls)
 	static XrSetItemScaleFn s_setItemScale = nullptr; // S77: the item's keyframed scale
 	static XrLightsFn s_lights = nullptr;         // S36: optional (older dlls)
+	// S83: per-draw color transforms + the camera overlay (optional; absent
+	// in older xr_bridge.dll builds).
+	typedef void (*XrSetColorsExtFn)(double, double, double, double, double);
+	typedef void (*XrSetOverlayFn)(double, double);
+	typedef void (*XrSetCullFn)(double);
+	static XrSetColorsExtFn s_setColorsExt = nullptr;
+	static XrSetOverlayFn s_setOverlay = nullptr;
+	static XrSetCullFn s_setDrawCull = nullptr;
 	static int s_frameIndex = 0;
 
 	static bool LoadBridge()
@@ -128,6 +136,10 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		s_setDrawAlpha = (XrSetAlphaFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_alpha");
 	s_setDrawState = (XrSetDrawStateFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_state");
 	s_setDrawStateGlow = (XrSetDrawStateGlowFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_state_glow");
+	// S83: optional - absent in older dlls
+	s_setColorsExt = (XrSetColorsExtFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_colors_ext");
+	s_setOverlay = (XrSetOverlayFn)GetProcAddress(s_bridge, "xr_bridge_set_overlay");
+	s_setDrawCull = (XrSetCullFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_cull");
 		s_setDrawColor = (XrSetColorFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_color");
 		s_setDrawMix = (XrSetMixFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_mix");
 		// S77: the item's keyframed scale (optional; absent in older dlls)
@@ -487,6 +499,46 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		if (s_setItemScale)
 		{
 			s_setItemScale((double)sx, (double)sy, (double)sz);
+			return 1;
+		}
+		return 0;
+	}
+
+	// S83: per-draw color transforms (native uColorsExt block:
+	// clamp(col + RGBAdd - RGBSub) then the HSB chain). Optional export.
+	RealType lib_xr_bridge_set_draw_colors_ext(RealType rgbAdd, RealType rgbSub,
+		RealType hsbAdd, RealType hsbSub, RealType hsbMul)
+	{
+		if (s_setColorsExt)
+		{
+			s_setColorsExt((double)rgbAdd, (double)rgbSub,
+				(double)hsbAdd, (double)hsbSub, (double)hsbMul);
+			return 1;
+		}
+		return 0;
+	}
+
+	// S83: the camera color overlay (render_high_overlay + shader_color_camera):
+	// the composed frame mixes toward the camera's MIX_COLOR by MIX_PERCENT.
+	// Applied CPU-side at readback. Optional export.
+	RealType lib_xr_bridge_set_overlay(RealType color, RealType percent)
+	{
+		if (s_setOverlay)
+		{
+			s_setOverlay((double)color, (double)percent);
+			return 1;
+		}
+		return 0;
+	}
+
+	// S83b: the per-object culling flag (native render_set_culling(!backfaces)).
+	// cull=1: enable back-face culling (bridge winding: cull FRONT);
+	// cull=0: no culling (double-sided objects). Optional export.
+	RealType lib_xr_bridge_set_draw_cull(RealType cull)
+	{
+		if (s_setDrawCull)
+		{
+			s_setDrawCull((double)cull);
 			return 1;
 		}
 		return 0;
