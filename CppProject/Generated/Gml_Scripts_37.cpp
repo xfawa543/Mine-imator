@@ -598,6 +598,27 @@ namespace CppProject
 			}
 		}
 		
+		// S90c DIAG: the bend pivot ground truth - the eyelid explosion root
+		// hunt. Log the shape's position and the computed pivot when the
+		// pivot is far from the origin (the world-coordinate contamination
+		// suspect: the pivot should be a few units, not hundreds).
+		// S90c2: the file-based log (the Printer::Line is invisible in the
+		// export runs - the log() goes nowhere we can read).
+		if (fabs(pos.Value(X_)) > 50.0 || fabs(pos.Value(Y_)) > 50.0 || fabs(pos.Value(Z_)) > 50.0)
+		{
+			StringType bpfx = environment_get_variable("XR_BRIDGE");
+			if (bpfx != "")
+			{
+				IntType df = file_text_open_append(bpfx + "_bendpivot.txt");
+				if (df > 0)
+				{
+					file_text_write_string(df, "S90c bendpivot FAR shape=" + string(self->id) + " shapePos=(" + string(sVar(position).Value(X_)) + "," + string(sVar(position).Value(Y_)) + "," + string(sVar(position).Value(Z_)) + ") pivot=(" + string(pos.Value(X_)) + "," + string(pos.Value(Y_)) + "," + string(pos.Value(Z_)) + ") bend=(" + string(bend.Value(X_)) + "," + string(bend.Value(Y_)) + "," + string(bend.Value(Z_)) + ")");
+					file_text_writeln(df);
+					file_text_close(df);
+				}
+			}
+		}
+
 		MatrixType mat = matrix_build(pos.Value(X_), pos.Value(Y_), pos.Value(Z_), bend.Value(X_), bend.Value(Y_), bend.Value(Z_), sca.Value(X_), sca.Value(Y_), sca.Value(Z_));
 		if (self->subAssetId == ID_obj_model_shape)
 			mat = matrix_multiply(matrix_build(-pos.Value(X_), -pos.Value(Y_), -pos.Value(Z_), sVar(rotation).Value(X_), sVar(rotation).Value(Y_), sVar(rotation).Value(Z_), 1.0, 1.0, 1.0), mat);

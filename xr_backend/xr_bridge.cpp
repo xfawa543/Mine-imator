@@ -504,6 +504,38 @@ static inline uint64_t XrHashBytes(uint64_t h, const void* p, size_t bytes) {
 	return h;
 }
 
+// S89d: exploded-draw guard (span-based). The eyelid tls animate SCA
+// through 0 during blinks; the vbuffer rebuild divides by near-zero and
+// the queued verts scatter to +/-hundreds of units (the f450 eyelid
+// spanned y[-193,215] for a ~4-unit box) - rendered as the thin gray
+// STRIPES over the eyes at the wide shots. A sane draw's bbox span stays
+// under ~200 units (the whole room); anything past 500 is rebuild garbage.
+static bool XrDrawExploded(const QueuedDraw& q, int numVerts)
+{
+	float bx0 = 1e30f, bx1 = -1e30f, by0 = 1e30f, by1 = -1e30f, bz0 = 1e30f, bz1 = -1e30f;
+	for (int v = 0; v < numVerts; v++) {
+		const MeshRasterVertex& o = q.verts[v];
+		if (o.px < bx0) bx0 = o.px; if (o.px > bx1) bx1 = o.px;
+		if (o.py < by0) by0 = o.py; if (o.py > by1) by1 = o.py;
+		if (o.pz < bz0) bz0 = o.pz; if (o.pz > bz1) bz1 = o.pz;
+	}
+	const float sx = bx1 - bx0, sy = by1 - by0, sz = bz1 - bz0;
+	// S89g: the threshold 500 -> 250. The f450 blink explosion spanned 408
+	// units on Y and slipped under the 500 net (the 21:43 dll). The room's
+	// individual draws stay under ~200; the rebuild garbage starts ~400.
+	if (sx < 250.0f && sy < 250.0f && sz < 250.0f)
+		return false;
+	static int s_dropLogged = 0;
+	if (s_dropLogged < 30) {
+		char lp[MAX_PATH];
+		snprintf(lp, sizeof(lp), "%s\\exploded_draws.txt", s_outDir.c_str());
+		FILE* lf = fopen(lp, "ab");
+		if (lf) { fprintf(lf, "frame=%d verts=%d span=(%g,%g,%g) bbox=(%g..%g, %g..%g, %g..%g)\r\n", s_exportFrame, numVerts, sx, sy, sz, bx0, bx1, by0, by1, bz0, bz1); fclose(lf); }
+		s_dropLogged++;
+	}
+	return true;
+}
+
 XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 	const void* idata, int numIndices, int isShape)
 {
@@ -937,6 +969,39 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 	}
 	// S78: no post-bake item-scale composition here anymore - the keyframe
 	// scale travels inside the world matrix (see the S78 note above).
+	// S89j: CAMERA-PLANE CROSSING guard. The tim text plane (475 units wide)
+	// crosses the camera plane at the wide shots: the part of the quad
+	// BEHIND the camera projects mirrored to gigantic wrong-screen coords
+	// (the measured screen bbox was px=[-7743,18622] - the whole frame!),
+	// painting the texture's texel grid over the eye region as the thin
+	// stripes. GL near-planes clip per-triangle correctly ONLY when the
+	// backend performs the projection itself; this path relies on the
+	// vertex-raster clipping which mis-handles the behind-camera verts.
+	// The draws with the vertices on BOTH sides of the camera plane are
+	// dropped - the legit draws never cross it.
+	{
+		const float fx = (float)(s_camT[0] - s_camF[0]);
+		const float fy = (float)(s_camT[2] - s_camF[2]);
+		const float fz = (float)(s_camT[1] - s_camF[1]);
+		int behind = 0, front = 0;
+		for (int v = 0; v < numVerts; v++) {
+			const MeshRasterVertex& o = q.verts[v];
+			const float dx = o.px - (float)s_camF[0], dy = o.py - (float)s_camF[2], dz = o.pz - (float)s_camF[1];
+			const float d = dx * fx + dy * fy + dz * fz;
+			if (d < 0.0f) behind++; else front++;
+		}
+		if (behind > 0 && front > 0) {
+			static int s_crossLogged = 0;
+			if (s_crossLogged < 20) {
+				char lp[MAX_PATH];
+				snprintf(lp, sizeof(lp), "%s\\crossing_draws.txt", s_outDir.c_str());
+				FILE* lf = fopen(lp, "ab");
+				if (lf) { fprintf(lf, "frame=%d verts=%d behind=%d front=%d texFor=%llu\r\n", s_exportFrame, numVerts, behind, front, (unsigned long long)s_lastTexFor); fclose(lf); }
+				s_crossLogged++;
+			}
+			return;
+		}
+	}
 	s_queue.push_back(std::move(q));
 }
 
@@ -1004,15 +1069,70 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	// S39b: point sampling option - MI renders 1-texel-per-face pixel-art
 	// skins with point sampling; GL_LINEAR blends every face edge 50/50 with
 	// the neighbouring atlas texel (dark seams + mush). Env A/B gate.
+	// S89c: MIN filter gains MIPMAPS. Without them the 4096px atlas pages
+	// minified 60x+ (the wide shots) alias into the hatching/moire - the
+	// eye area turned into thin stripes at f450 while the f174 close-up was
+	// clean. MAG keeps the point sampling (the crisp pixel-art faces up
+	// close); MIN = mip-averaged (the smooth minification). The atlas
+	// bleeding at the deep mip levels is far less visible than the moire.
+	// S89e: MIN = ALWAYS trilinear - the S89c version kept POINT sampling
+	// within the mips when XFAWA_TEX_NEAREST=1 (GL_NEAREST_MIPMAP_LINEAR),
+	// and point-sampled mips still moire (the Meme19/20 stripes persisted).
+	// TEX_NEAREST now only controls MAG (the close-range crispness).
+	// S90g: the SIZE-BASED split. The Meme21/22+ hatch survived EVERY
+	// texture-filter change (the point, the linear, the trilinear mips)
+	// - the stripes are the MAGNIFIED texel columns of the eye region on
+	// the paged atlases under POINT MAG sampling. The 64x64 pixel-art
+	// skins still need point (the S39b 1-texel-per-face crispness; the
+	// linear MAG mushed them - the user's "烂树叶"). The split: the big
+	// atlases (>256) = the linear MAG + the trilinear MIN; the small
+	// pixel-art = the point both, no mips.
 	static int sTexNearest = -1;
 	if (sTexNearest < 0) { const char* e = getenv("XFAWA_TEX_NEAREST"); sTexNearest = (e && atoi(e) == 1) ? 1 : 0; }
-	const GLint filt = sTexNearest ? GL_NEAREST : GL_LINEAR;
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt);
+	const bool bigTex = (w > 256 || h > 256);
+	const GLint magFilt = bigTex ? GL_LINEAR : (sTexNearest ? GL_NEAREST : GL_LINEAR);
+	const GLint minFilt = bigTex ? GL_LINEAR_MIPMAP_LINEAR : (sTexNearest ? GL_NEAREST : GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilt);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilt);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+	// S89c/S90f: the manual mipmap chain - pure C++ box downscale, no GL3
+	// extensions (the wgl glGenerateMipmap fetch may silently fail, which
+	// left the mipmap MIN filter sampling an INCOMPLETE texture). Each
+	// level = the 2x2 box average of the previous. The minification then
+	// samples the averaged chain instead of aliasing the 4096px atlas
+	// (the distant eye stripes). The small pixel-art textures skip the
+	// chain (point sampling ignores mips).
+	if (bigTex)
+	{
+		int lw = w, lh = h, level = 1;
+		std::vector<uint8_t> prev(rgba, rgba + (size_t)w * h * 4);
+		while (lw > 1 || lh > 1)
+		{
+			const int nw = lw > 1 ? lw / 2 : 1;
+			const int nh = lh > 1 ? lh / 2 : 1;
+			std::vector<uint8_t> next((size_t)nw * nh * 4);
+			for (int y = 0; y < nh; y++)
+				for (int x = 0; x < nw; x++)
+					for (int c = 0; c < 4; c++)
+					{
+						int sum = 0;
+						for (int dy = 0; dy < 2; dy++)
+							for (int dx = 0; dx < 2; dx++)
+							{
+								const int sy = (y * 2 + dy) < lh ? (y * 2 + dy) : lh - 1;
+								const int sx = (x * 2 + dx) < lw ? (x * 2 + dx) : lw - 1;
+								sum += prev[((size_t)sy * lw + sx) * 4 + c];
+							}
+						next[((size_t)y * nw + x) * 4 + c] = (uint8_t)(sum / 4);
+					}
+			glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, nw, nh, 0, GL_RGBA, GL_UNSIGNED_BYTE, next.data());
+			prev.swap(next);
+			lw = nw; lh = nh; level++;
+		}
+	}
 	// S4 probe: log GL error for EVERY upload (not just the first).
 	{
 		GLenum gerr = glGetError();
@@ -1516,6 +1636,14 @@ XRB_API int xr_bridge_end_frame(int frameIndex)
 {
 	if (!s_backend || !s_hasCam) return 0;
 	s_exportFrame = frameIndex;
+	// S90g: polygon offset - the coplanar eye layers (the eyeball / pupil /
+	// eyelid, ~0.001 apart) fought at the depth-buffer quantum at the
+	// wide-shot distances: the stipple/hatch over the eyes survived every
+	// filter/depth change. The -2-unit offset pushes every fill 2 depth
+	// quanta toward the camera - the LATER-drawn coplanar layer now wins
+	// cleanly at the ties, replicating native's LESS semantics.
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glPolygonOffset(-1.0f, -2.0f);
 
 	RenderView rv;
 	rv.posX = (float)s_camF[0]; rv.posY = (float)s_camF[2]; rv.posZ = (float)s_camF[1];
@@ -1527,7 +1655,27 @@ XRB_API int xr_bridge_end_frame(int frameIndex)
 	rv.yaw = atan2f(-fx / l, -fz / l) * 57.2957795f;
 	rv.fov = s_fov > 0 ? (float)s_fov : 60.0f;
 	rv.nearPlane = 1.0f;
-	rv.farPlane = 30000.0f; // S4b: match the project default (was 5000, clipped large scenes)
+	// S89f: ADAPTIVE far plane. The fixed far=30000 (S4b) wrecked the depth
+	// precision: the eye's coplanar layers (the eyeball / pupil / eyelid,
+	// ~0.001-unit apart) z-fought into the stipple/hatch pattern at the
+	// wide-shot distances while the close-ups stayed clean (the Meme21
+	// f450 report). The far = the farthest queued vertex x 1.5, clamped -
+	// the precision at the eye distance improves ~100x, the large scenes
+	// still fit (the clamp only bites past 20000).
+	{
+		float maxD2 = 100.0f * 100.0f;
+		for (const auto& qd : s_queue) {
+			for (const auto& o : qd.verts) {
+				const float dx = o.px - rv.posX, dy = o.py - rv.posY, dz = o.pz - rv.posZ;
+				const float d2 = dx * dx + dy * dy + dz * dz;
+				if (d2 > maxD2) maxD2 = d2;
+			}
+		}
+		float farAdaptive = sqrtf(maxD2) * 1.5f;
+		if (farAdaptive > 20000.0f) farAdaptive = 20000.0f;
+		if (farAdaptive < 500.0f) farAdaptive = 500.0f;
+		rv.farPlane = farAdaptive;
+	}
 	rv.cameraMode = 1; rv.overrideW = s_W; rv.overrideH = s_H;
 	// S4j DIAG: pass the camera up vector (MI Z-up cm[8..10] → renderer Y-up
 	// via the same Y/Z swap as the position, L571). Normalized; upValid gates

@@ -151,6 +151,16 @@ namespace CppProject
 			// removal when ANY axis scale is 0 - the Pupils folder animates
 			// SCA_Y through 0 (the squash), and dividing by 0 produced a NaN
 			// matrix (the pupil vanished at the squash frames).
+			// S78: native guard (matrix_remove_scale.gml): skip the whole
+			// removal when ANY axis scale is 0 - the Pupils folder animates
+			// SCA_Y through 0 (the squash), and dividing by 0 produced a NaN
+			// matrix (the pupil vanished at the squash frames).
+			// S90 REVERTED: the near-zero guard (< 0.001) skipped the removal
+			// for the EYE tls (the scales 0.13/0.03/0.11 at the blink) - the
+			// removal is the INTENDED normalization (native divides by 0.03
+			// too) and skipping it rendered the eyes at 3% size = gone. The
+			// blink stripes are NOT this function - they are the vbuffer
+			// DATA (see the dll's RAW-DROP guard, S89g/h).
 			if ((sca.x * sca.y * sca.z) > 0)
 			{
 				glMat.m[0] /= sca.x;
@@ -168,7 +178,7 @@ namespace CppProject
 		{
 			ArrType& arr = ref.Arr();
 			VecType sca = Matrix(arr).GetScale();
-			if ((sca.x * sca.y * sca.z) > 0)
+			if (fabs(sca.x) > 0.001 && fabs(sca.y) > 0.001 && fabs(sca.z) > 0.001)
 			{
 				arr[0] /= sca.x;
 				arr[1] /= sca.x;

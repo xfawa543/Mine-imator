@@ -480,7 +480,107 @@ namespace CppProject
 									RealType rotz = IntType(90) + point_direction(rm.Real(IntType(12)), rm.Real(IntType(13)), global::proj_from.Real(X_), global::proj_from.Real(Y_));
 									rm = matrix_multiply(matrix_build(0.0, 0.0, 0.0, rotx, 0.0, rotz, 1.0, 1.0, 1.0), rm);
 								}
+								// S92: the matrix-spike catcher. The f450 stripes =
+								// 16 draws whose world matrix basis is (0.0002,
+								// 0.0036, 111.15) - a 1158x SCA-class spike. Every
+								// quantity in tl_update_matrix is bounded EXCEPT the
+								// tls' own animated SCA. This dump catches the spiked
+								// draws in the act: the full rm / m / sm, the tl's
+								// animated values, and the per-ancestor scale walk -
+								// ONE run pins which level carries the spike.
+								{
+									static BoolType sSpikeOn = -1;
+									if (sSpikeOn == -1)
+										sSpikeOn = (environment_get_variable("XFAWA_SPIKE") == "1");
+									if (sSpikeOn)
+									{
+										RealType rxb = rm.Real(IntType(0)) * rm.Real(IntType(0)) + rm.Real(IntType(1)) * rm.Real(IntType(1)) + rm.Real(IntType(2)) * rm.Real(IntType(2));
+										RealType ryb = rm.Real(IntType(4)) * rm.Real(IntType(4)) + rm.Real(IntType(5)) * rm.Real(IntType(5)) + rm.Real(IntType(6)) * rm.Real(IntType(6));
+										RealType rzb = rm.Real(IntType(8)) * rm.Real(IntType(8)) + rm.Real(IntType(9)) * rm.Real(IntType(9)) + rm.Real(IntType(10)) * rm.Real(IntType(10));
+										RealType rmax = rxb;
+										if (ryb > rmax) rmax = ryb;
+										if (rzb > rmax) rmax = rzb;
+										if (rmax > IntType(1))
+										{
+											StringType spfx = environment_get_variable("XR_BRIDGE");
+											if (spfx != "")
+											{
+												IntType sf = file_text_open_append(spfx + "_spike.txt");
+												if (sf > IntType(0))
+												{
+													StringType l = "SPIKE f=" + string(s_gmlFrame) + " tl=" + string(tl) + " sid=" + string(sid) + " basis=(" + string(sqrt(rxb)) + "," + string(sqrt(ryb)) + "," + string(sqrt(rzb)) + ")";
+													l = l + "\r\n rm=[";
+													for (IntType k = IntType(0); k < IntType(16); k++)
+														l = l + string(rm.Real(k)) + (k < IntType(15) ? "," : "");
+													l = l + "]\r\n m=[";
+													for (IntType k = IntType(0); k < IntType(16); k++)
+														l = l + string(m.Real(k)) + (k < IntType(15) ? "," : "");
+													l = l + "]\r\n sm=[";
+													for (IntType k = IntType(0); k < IntType(16); k++)
+														l = l + string(sm.Real(k)) + (k < IntType(15) ? "," : "");
+													VarType tval92 = idVar(tl, value);
+													l = l + "]\r\n val[pos,rot,sca,bend]=[";
+													for (IntType k = IntType(0); k < IntType(12); k++)
+														l = l + string(tval92.Value(k)) + (k < IntType(11) ? "," : "");
+													l = l + "]\r\n chain:";
+													VarType walk92 = idVar(tl, parent);
+													for (IntType lvl = IntType(0); lvl < IntType(8); lvl++)
+													{
+														if (walk92 == null_ || walk92 == global::_app->id)
+															break;
+														MatrixType wmat92 = array_copy_1d(idVar(walk92, matrix));
+														RealType wxb = wmat92.Real(IntType(0)) * wmat92.Real(IntType(0)) + wmat92.Real(IntType(1)) * wmat92.Real(IntType(1)) + wmat92.Real(IntType(2)) * wmat92.Real(IntType(2));
+														RealType wyb = wmat92.Real(IntType(4)) * wmat92.Real(IntType(4)) + wmat92.Real(IntType(5)) * wmat92.Real(IntType(5)) + wmat92.Real(IntType(6)) * wmat92.Real(IntType(6));
+														RealType wzb = wmat92.Real(IntType(8)) * wmat92.Real(IntType(8)) + wmat92.Real(IntType(9)) * wmat92.Real(IntType(9)) + wmat92.Real(IntType(10)) * wmat92.Real(IntType(10));
+														VarType wval92 = idVar(walk92, value);
+														l = l + " [" + string(walk92) + " basis=(" + string(sqrt(wxb)) + "," + string(sqrt(wyb)) + "," + string(sqrt(wzb)) + ") sca=(" + string(wval92.Value(e_value_SCA_X)) + "," + string(wval92.Value(e_value_SCA_Y)) + "," + string(wval92.Value(e_value_SCA_Z)) + ")]";
+														walk92 = idVar(walk92, parent);
+													}
+													file_text_write_string(sf, l);
+													file_text_writeln(sf);
+													file_text_close(sf);
+												}
+											}
+										}
+									}
+								}
 								lib_xr_bridge_set_matrix(rm.Real(IntType(0)), rm.Real(IntType(1)), rm.Real(IntType(2)), rm.Real(IntType(3)), rm.Real(IntType(4)), rm.Real(IntType(5)), rm.Real(IntType(6)), rm.Real(IntType(7)), rm.Real(IntType(8)), rm.Real(IntType(9)), rm.Real(IntType(10)), rm.Real(IntType(11)), rm.Real(IntType(12)), rm.Real(IntType(13)), rm.Real(IntType(14)), rm.Real(IntType(15)));
+								// S89j: the elimination gate - XFAWA_SKIP_TF = a comma
+								// list of shape ids (texFors); the matching shapes are
+								// NOT drawn. The eye-stripe hunt: skip the suspect
+								// shapes one family at a time and watch the stripes.
+								{
+									static IntType sSkipList = IntType(0);
+									if (sSkipList == IntType(0))
+									{
+										StringType esk = environment_get_variable("XFAWA_SKIP_TF");
+										if (esk != "" && esk != "-1")
+										{
+											sSkipList = ds_list_create();
+											IntType cnt = 0;
+											StringType cur = "";
+											for (IntType ci = IntType(1); ci <= string_length(esk); ci++)
+											{
+												StringType ch = string_char_at(esk, ci);
+												if (ch == ",")
+												{
+													if (cur != "") { ds_list_add({ sSkipList, real(cur) }); cnt++; cur = ""; }
+												}
+												else
+													cur = cur + ch;
+											}
+											if (cur != "") { ds_list_add({ sSkipList, real(cur) }); cnt++; }
+										}
+									}
+									if (sSkipList != IntType(0))
+									{
+										BoolType skip = false;
+										for (IntType si = IntType(0); si < ds_list_size(sSkipList); si++)
+											if (DsList(sSkipList).Value(si) == sid) { skip = true; break; }
+										if (skip)
+											break;
+									}
+								}
 								lib_xr_bridge_set_tex_for(sid);
 								lib_xr_bridge_draw_vbuffer(vb, -IntType(1), IntType(0));
 							}

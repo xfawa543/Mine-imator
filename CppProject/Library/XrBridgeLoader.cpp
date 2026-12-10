@@ -290,6 +290,43 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 				}
 				vd = baked.data();
 			}
+			// S90e: the vbuffer ground truth dump - the vertex span of EVERY
+			// mesh handed to the dll, with the vbuffer id. The eyelid hunt:
+			// the dll received 408-unit-span data for a ~4-unit eyelid box;
+			// this dump decides whether the garbage was born here (the
+			// vbuffer/map) or appeared later (the dll's math).
+			{
+				const Vertex* fv = (const Vertex*)vd;
+				float bx0 = 1e30f, bx1 = -1e30f, by0 = 1e30f, by1 = -1e30f, bz0 = 1e30f, bz1 = -1e30f;
+				for (qint32 v = 0; v < mesh->numVertices; v++)
+				{
+					const float x = fv[v].x, y = fv[v].y, z = fv[v].z;
+					if (x < bx0) bx0 = x; if (x > bx1) bx1 = x;
+					if (y < by0) by0 = y; if (y > by1) by1 = y;
+					if (z < bz0) bz0 = z; if (z > bz1) bz1 = z;
+				}
+				const float sx = bx1 - bx0, sy = by1 - by0, sz = bz1 - bz0;
+				if (sx > 100.0f || sy > 100.0f || sz > 100.0f)
+				{
+					static qint64 s_lastDump = 0;
+					qint64 now = QDateTime::currentMSecsSinceEpoch();
+					if (now - s_lastDump > 500)
+					{
+						s_lastDump = now;
+						StringType dumpPath = environment_get_variable("XR_BRIDGE") + "_vbspan.txt";
+						QFile df(dumpPath);
+						if (df.open(QIODevice::Append | QIODevice::Text))
+						{
+							QTextStream ts(&df);
+							ts << "VBSPAN vb=" << (qint64)vb << " verts=" << mesh->numVertices
+								<< " span=(" << sx << "," << sy << "," << sz << ")"
+								<< " bbox=(" << bx0 << ".." << bx1 << ", " << by0 << ".." << by1 << ", " << bz0 << ".." << bz1 << ")"
+								<< " firstvert=(" << fv[0].x << "," << fv[0].y << "," << fv[0].z << ")\n";
+							df.close();
+						}
+					}
+				}
+			}
 			s_draw(vd, mesh->numVertices, stride,
 				mesh->numIndices > 0 ? mesh->indexData.Data() : nullptr,
 				mesh->numIndices, isShape != 0 ? 1 : 0);
