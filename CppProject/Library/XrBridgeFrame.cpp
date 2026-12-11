@@ -28,6 +28,7 @@
 #include "AppHandler.hpp"
 #include "AppWindow.hpp"
 #include <QTimer>
+#include <fstream>
 
 // S86b: window closed during a bridge export (X button / taskkill).
 // AppWindow::closeEvent defers to this flag; the next frame hook runs
@@ -480,19 +481,19 @@ namespace CppProject
 									RealType rotz = IntType(90) + point_direction(rm.Real(IntType(12)), rm.Real(IntType(13)), global::proj_from.Real(X_), global::proj_from.Real(Y_));
 									rm = matrix_multiply(matrix_build(0.0, 0.0, 0.0, rotx, 0.0, rotz, 1.0, 1.0, 1.0), rm);
 								}
-								// S92: the matrix-spike catcher. The f450 stripes =
-								// 16 draws whose world matrix basis is (0.0002,
-								// 0.0036, 111.15) - a 1158x SCA-class spike. Every
-								// quantity in tl_update_matrix is bounded EXCEPT the
-								// tls' own animated SCA. This dump catches the spiked
-								// draws in the act: the full rm / m / sm, the tl's
-								// animated values, and the per-ancestor scale walk -
-								// ONE run pins which level carries the spike.
+								// S92b: the matrix-spike catcher, REWRITTEN on direct
+								// C++ file IO. The S92 version used file_text_open_append
+								// and produced NO file (the exe-side GML file layer is
+								// dead in the current build - the S84 _tlcensus.txt is
+								// missing the same way) while the gate provably fired.
+								// This dump catches the spiked draws in the act: the
+								// full rm / m / sm, the tl's animated values, and the
+								// per-ancestor scale walk.
 								{
-									static BoolType sSpikeOn = -1;
+									static IntType sSpikeOn = -1;
 									if (sSpikeOn == -1)
-										sSpikeOn = (environment_get_variable("XFAWA_SPIKE") == "1");
-									if (sSpikeOn)
+										sSpikeOn = (environment_get_variable("XFAWA_SPIKE") == "1" ? 1 : 0);
+									if (sSpikeOn == 1)
 									{
 										RealType rxb = rm.Real(IntType(0)) * rm.Real(IntType(0)) + rm.Real(IntType(1)) * rm.Real(IntType(1)) + rm.Real(IntType(2)) * rm.Real(IntType(2));
 										RealType ryb = rm.Real(IntType(4)) * rm.Real(IntType(4)) + rm.Real(IntType(5)) * rm.Real(IntType(5)) + rm.Real(IntType(6)) * rm.Real(IntType(6));
@@ -502,44 +503,49 @@ namespace CppProject
 										if (rzb > rmax) rmax = rzb;
 										if (rmax > IntType(1))
 										{
-											StringType spfx = environment_get_variable("XR_BRIDGE");
-											if (spfx != "")
+											static std::ofstream sSpikeFile;
+											static bool sSpikeOpen = false;
+											if (!sSpikeOpen)
 											{
-												IntType sf = file_text_open_append(spfx + "_spike.txt");
-												if (sf > IntType(0))
+												StringType spfx = environment_get_variable("XR_BRIDGE");
+												if (spfx != "")
 												{
-													StringType l = "SPIKE f=" + string(s_gmlFrame) + " tl=" + string(tl) + " sid=" + string(sid) + " basis=(" + string(sqrt(rxb)) + "," + string(sqrt(ryb)) + "," + string(sqrt(rzb)) + ")";
-													l = l + "\r\n rm=[";
-													for (IntType k = IntType(0); k < IntType(16); k++)
-														l = l + string(rm.Real(k)) + (k < IntType(15) ? "," : "");
-													l = l + "]\r\n m=[";
-													for (IntType k = IntType(0); k < IntType(16); k++)
-														l = l + string(m.Real(k)) + (k < IntType(15) ? "," : "");
-													l = l + "]\r\n sm=[";
-													for (IntType k = IntType(0); k < IntType(16); k++)
-														l = l + string(sm.Real(k)) + (k < IntType(15) ? "," : "");
-													VarType tval92 = idVar(tl, value);
-													l = l + "]\r\n val[pos,rot,sca,bend]=[";
-													for (IntType k = IntType(0); k < IntType(12); k++)
-														l = l + string(tval92.Value(k)) + (k < IntType(11) ? "," : "");
-													l = l + "]\r\n chain:";
-													VarType walk92 = idVar(tl, parent);
-													for (IntType lvl = IntType(0); lvl < IntType(8); lvl++)
-													{
-														if (walk92 == null_ || walk92 == global::_app->id)
-															break;
-														MatrixType wmat92 = array_copy_1d(idVar(walk92, matrix));
-														RealType wxb = wmat92.Real(IntType(0)) * wmat92.Real(IntType(0)) + wmat92.Real(IntType(1)) * wmat92.Real(IntType(1)) + wmat92.Real(IntType(2)) * wmat92.Real(IntType(2));
-														RealType wyb = wmat92.Real(IntType(4)) * wmat92.Real(IntType(4)) + wmat92.Real(IntType(5)) * wmat92.Real(IntType(5)) + wmat92.Real(IntType(6)) * wmat92.Real(IntType(6));
-														RealType wzb = wmat92.Real(IntType(8)) * wmat92.Real(IntType(8)) + wmat92.Real(IntType(9)) * wmat92.Real(IntType(9)) + wmat92.Real(IntType(10)) * wmat92.Real(IntType(10));
-														VarType wval92 = idVar(walk92, value);
-														l = l + " [" + string(walk92) + " basis=(" + string(sqrt(wxb)) + "," + string(sqrt(wyb)) + "," + string(sqrt(wzb)) + ") sca=(" + string(wval92.Value(e_value_SCA_X)) + "," + string(wval92.Value(e_value_SCA_Y)) + "," + string(wval92.Value(e_value_SCA_Z)) + ")]";
-														walk92 = idVar(walk92, parent);
-													}
-													file_text_write_string(sf, l);
-													file_text_writeln(sf);
-													file_text_close(sf);
+													sSpikeFile.open(string(spfx).ToStdString() + "_spike.txt", std::ios::app);
+													sSpikeOpen = sSpikeFile.is_open();
 												}
+											}
+											if (sSpikeOpen)
+											{
+												sSpikeFile << "SPIKE f=" << (long long)s_gmlFrame << " tl=" << string(tl).ToStdString() << " sid=" << string(sid).ToStdString() << " basis=(" << sqrt(rxb) << "," << sqrt(ryb) << "," << sqrt(rzb) << ")\n";
+												sSpikeFile << " rm=[";
+												for (IntType k = IntType(0); k < IntType(16); k++)
+													sSpikeFile << rm.Real(k) << (k < IntType(15) ? "," : "");
+												sSpikeFile << "]\n m=[";
+												for (IntType k = IntType(0); k < IntType(16); k++)
+													sSpikeFile << m.Real(k) << (k < IntType(15) ? "," : "");
+												sSpikeFile << "]\n sm=[";
+												for (IntType k = IntType(0); k < IntType(16); k++)
+													sSpikeFile << sm.Real(k) << (k < IntType(15) ? "," : "");
+												VarType tval92 = idVar(tl, value);
+												sSpikeFile << "]\n val[pos,rot,sca,bend]=[";
+												for (IntType k = IntType(0); k < IntType(12); k++)
+													sSpikeFile << string(tval92.Value(k)).ToStdString() << (k < IntType(11) ? "," : "");
+												sSpikeFile << "]\n chain:";
+												VarType walk92 = idVar(tl, parent);
+												for (IntType lvl = IntType(0); lvl < IntType(8); lvl++)
+												{
+													if (walk92 == null_ || walk92 == global::_app->id)
+														break;
+													MatrixType wmat92 = array_copy_1d(idVar(walk92, matrix));
+													RealType wxb = wmat92.Real(IntType(0)) * wmat92.Real(IntType(0)) + wmat92.Real(IntType(1)) * wmat92.Real(IntType(1)) + wmat92.Real(IntType(2)) * wmat92.Real(IntType(2));
+													RealType wyb = wmat92.Real(IntType(4)) * wmat92.Real(IntType(4)) + wmat92.Real(IntType(5)) * wmat92.Real(IntType(5)) + wmat92.Real(IntType(6)) * wmat92.Real(IntType(6));
+													RealType wzb = wmat92.Real(IntType(8)) * wmat92.Real(IntType(8)) + wmat92.Real(IntType(9)) * wmat92.Real(IntType(9)) + wmat92.Real(IntType(10)) * wmat92.Real(IntType(10));
+													VarType wval92 = idVar(walk92, value);
+													sSpikeFile << " [" << string(walk92).ToStdString() << " basis=(" << sqrt(wxb) << "," << sqrt(wyb) << "," << sqrt(wzb) << ") sca=(" << string(wval92.Value(e_value_SCA_X)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Y)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Z)).ToStdString() << ")]";
+													walk92 = idVar(walk92, parent);
+												}
+												sSpikeFile << "\n";
+												sSpikeFile.flush();
 											}
 										}
 									}
