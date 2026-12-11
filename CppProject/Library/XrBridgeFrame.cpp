@@ -541,7 +541,16 @@ namespace CppProject
 													RealType wyb = wmat92.Real(IntType(4)) * wmat92.Real(IntType(4)) + wmat92.Real(IntType(5)) * wmat92.Real(IntType(5)) + wmat92.Real(IntType(6)) * wmat92.Real(IntType(6));
 													RealType wzb = wmat92.Real(IntType(8)) * wmat92.Real(IntType(8)) + wmat92.Real(IntType(9)) * wmat92.Real(IntType(9)) + wmat92.Real(IntType(10)) * wmat92.Real(IntType(10));
 													VarType wval92 = idVar(walk92, value);
-													sSpikeFile << " [" << string(walk92).ToStdString() << " basis=(" << sqrt(wxb) << "," << sqrt(wyb) << "," << sqrt(wzb) << ") sca=(" << string(wval92.Value(e_value_SCA_X)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Y)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Z)).ToStdString() << ")]";
+													// S92c: also pin WHERE the value came from -
+													// value_default[SCA_Y] (the tl's default), the
+													// current/next KEYFRAME's stored value[SCA_Y]
+													// (the load), and the tl's own animated value.
+													// Discriminates: default-build bug vs keyframe
+													// load bug vs runtime write bug.
+													VarType wvdef92 = idVar(walk92, value_default);
+													VarType wkfc92 = idVar(walk92, keyframe_current_values);
+													VarType wkfn92 = idVar(walk92, keyframe_next_values);
+													sSpikeFile << " [" << string(walk92).ToStdString() << " basis=(" << sqrt(wxb) << "," << sqrt(wyb) << "," << sqrt(wzb) << ") sca=(" << string(wval92.Value(e_value_SCA_X)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Y)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Z)).ToStdString() << ") vdef=" << string(wvdef92.Value(e_value_SCA_Y)).ToStdString() << " kfc=" << (wkfc92 == null_ ? "null" : string(wkfc92.Value(e_value_SCA_Y)).ToStdString()) << " kfn=" << (wkfn92 == null_ ? "null" : string(wkfn92.Value(e_value_SCA_Y)).ToStdString()) << " kfcid=" << string(idVar(walk92, keyframe_current)).ToStdString() << " kfnid=" << string(idVar(walk92, keyframe_next)).ToStdString() << "]";
 													walk92 = idVar(walk92, parent);
 												}
 												sSpikeFile << "\n";
