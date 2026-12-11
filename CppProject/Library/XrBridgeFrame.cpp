@@ -545,12 +545,15 @@ namespace CppProject
 													// value_default[SCA_Y] (the tl's default), the
 													// current/next KEYFRAME's stored value[SCA_Y]
 													// (the load), and the tl's own animated value.
-													// Discriminates: default-build bug vs keyframe
-													// load bug vs runtime write bug.
+													// S92d FIX: the current/next VALUES members hold
+													// ARRAYS when set - comparing them with null_
+													// FATALs in GetVarRef (the f173 crash, same class
+													// as the S84b value-member trap). Guard with
+													// IsArray() instead.
 													VarType wvdef92 = idVar(walk92, value_default);
 													VarType wkfc92 = idVar(walk92, keyframe_current_values);
 													VarType wkfn92 = idVar(walk92, keyframe_next_values);
-													sSpikeFile << " [" << string(walk92).ToStdString() << " basis=(" << sqrt(wxb) << "," << sqrt(wyb) << "," << sqrt(wzb) << ") sca=(" << string(wval92.Value(e_value_SCA_X)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Y)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Z)).ToStdString() << ") vdef=" << string(wvdef92.Value(e_value_SCA_Y)).ToStdString() << " kfc=" << (wkfc92 == null_ ? "null" : string(wkfc92.Value(e_value_SCA_Y)).ToStdString()) << " kfn=" << (wkfn92 == null_ ? "null" : string(wkfn92.Value(e_value_SCA_Y)).ToStdString()) << " kfcid=" << string(idVar(walk92, keyframe_current)).ToStdString() << " kfnid=" << string(idVar(walk92, keyframe_next)).ToStdString() << "]";
+													sSpikeFile << " [" << string(walk92).ToStdString() << " basis=(" << sqrt(wxb) << "," << sqrt(wyb) << "," << sqrt(wzb) << ") sca=(" << string(wval92.Value(e_value_SCA_X)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Y)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Z)).ToStdString() << ") vdef=" << (wvdef92.IsArray() ? string(wvdef92.Value(e_value_SCA_Y)).ToStdString() : "n/a") << " kfc=" << (wkfc92.IsArray() ? string(wkfc92.Value(e_value_SCA_Y)).ToStdString() : "null") << " kfn=" << (wkfn92.IsArray() ? string(wkfn92.Value(e_value_SCA_Y)).ToStdString() : "null") << " kfcid=" << string(idVar(walk92, keyframe_current)).ToStdString() << " kfnid=" << string(idVar(walk92, keyframe_next)).ToStdString() << "]";
 													walk92 = idVar(walk92, parent);
 												}
 												sSpikeFile << "\n";
