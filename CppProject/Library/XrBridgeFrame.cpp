@@ -540,20 +540,19 @@ namespace CppProject
 													RealType wxb = wmat92.Real(IntType(0)) * wmat92.Real(IntType(0)) + wmat92.Real(IntType(1)) * wmat92.Real(IntType(1)) + wmat92.Real(IntType(2)) * wmat92.Real(IntType(2));
 													RealType wyb = wmat92.Real(IntType(4)) * wmat92.Real(IntType(4)) + wmat92.Real(IntType(5)) * wmat92.Real(IntType(5)) + wmat92.Real(IntType(6)) * wmat92.Real(IntType(6));
 													RealType wzb = wmat92.Real(IntType(8)) * wmat92.Real(IntType(8)) + wmat92.Real(IntType(9)) * wmat92.Real(IntType(9)) + wmat92.Real(IntType(10)) * wmat92.Real(IntType(10));
-													VarType wval92 = idVar(walk92, value);
-													// S92c: also pin WHERE the value came from -
-													// value_default[SCA_Y] (the tl's default), the
-													// current/next KEYFRAME's stored value[SCA_Y]
-													// (the load), and the tl's own animated value.
-													// S92d FIX: the current/next VALUES members hold
-													// ARRAYS when set - comparing them with null_
-													// FATALs in GetVarRef (the f173 crash, same class
-													// as the S84b value-member trap). Guard with
-													// IsArray() instead.
-													VarType wvdef92 = idVar(walk92, value_default);
-													VarType wkfc92 = idVar(walk92, keyframe_current_values);
-													VarType wkfn92 = idVar(walk92, keyframe_next_values);
-													sSpikeFile << " [" << string(walk92).ToStdString() << " basis=(" << sqrt(wxb) << "," << sqrt(wyb) << "," << sqrt(wzb) << ") sca=(" << string(wval92.Value(e_value_SCA_X)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Y)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Z)).ToStdString() << ") vdef=" << (wvdef92.IsArray() ? string(wvdef92.Value(e_value_SCA_Y)).ToStdString() : "n/a") << " kfc=" << (wkfc92.IsArray() ? string(wkfc92.Value(e_value_SCA_Y)).ToStdString() : "null") << " kfn=" << (wkfn92.IsArray() ? string(wkfn92.Value(e_value_SCA_Y)).ToStdString() : "null") << " kfcid=" << string(idVar(walk92, keyframe_current)).ToStdString() << " kfnid=" << string(idVar(walk92, keyframe_next)).ToStdString() << "]";
+													// S92e FIX: idVar()/idArr() on these members FATALs
+													// in GetVarRef (the f173 crashes) - once ANY code
+													// touches a member through a typed getter, the
+													// memberMap registers its dynamic type and every
+													// OTHER getter type-checks against it forever
+													// ("expected Variant, actual: Array"). The
+													// keyframe-values members are registered ARRAY_t,
+													// keyframe_current/next INTEGER_t. Bypass the
+													// memberMap entirely: direct obj_timeline member
+													// access, guarded with the VarType's own IsArray().
+													obj_timeline* wobj92 = ObjType(obj_timeline, walk92);
+													VarType& wval92 = wobj92->value;
+													sSpikeFile << " [" << string(walk92).ToStdString() << " basis=(" << sqrt(wxb) << "," << sqrt(wyb) << "," << sqrt(wzb) << ") sca=(" << string(wval92.Value(e_value_SCA_X)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Y)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Z)).ToStdString() << ") vdef=" << (wobj92->value_default.IsArray() ? string(wobj92->value_default.Value(e_value_SCA_Y)).ToStdString() : "n/a") << " kfc=" << (wobj92->keyframe_current_values.IsArray() ? string(wobj92->keyframe_current_values.Value(e_value_SCA_Y)).ToStdString() : "null") << " kfn=" << (wobj92->keyframe_next_values.IsArray() ? string(wobj92->keyframe_next_values.Value(e_value_SCA_Y)).ToStdString() : "null") << " kfcid=" << string(wobj92->keyframe_current).ToStdString() << " kfnid=" << string(wobj92->keyframe_next).ToStdString() << "]";
 													walk92 = idVar(walk92, parent);
 												}
 												sSpikeFile << "\n";
