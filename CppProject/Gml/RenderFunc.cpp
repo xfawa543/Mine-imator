@@ -239,19 +239,35 @@ namespace CppProject
 			return Matrix::Scale(scaleX, scaleY, scaleZ);
 
 		if (noPos && !noRot && noScale)
-			return Matrix::Rotation(rotX, rotY, rotZ).GetTransposed();
+			return Matrix::Rotation(rotX, rotY, rotZ);
 
-		// GameMaker T*R*S semantics: the keyframe scale applies to the RAW
-		// MESH axes FIRST, then rotation, then translation. The old
-		// (S*R)^T*T composed as T*S*R^T - the scale landed on the
-		// POST-ROTATION axes, which broke every anisotropic keyframe scale
-		// on a rotated tl (the pupil's SCA_Y=32.4 vertical slit rendered as
-		// a horizontal bar; the eyelids' paper-thin SCA_Y=0.0001 flattened
-		// along the wrong axis = full-size black bars over the eyes).
-		// Uniform scales and unrotated tls are unaffected (S and R commute
-		// / identity), which is why the rest of the game always looked fine.
-		return Matrix::Scale(scaleX, scaleY, scaleZ) *
-			   Matrix::Rotation(rotX, rotY, rotZ).GetTransposed() *
+		// S93: THE MATRIX_BUILD CONVENTION FIX. The GM manual (matrix_build
+		// page) is explicit: "first apply rotation, THEN scale" and the
+		// operation order is YXZ - i.e. math T*S*R (the scale lands on the
+		// POST-ROTATION axes; the BBMOD tutorial's skew note confirms it).
+		// The S77 rewrite moved the scale BEFORE the rotation (math
+		// T*R^T*S) and accidentally fixed the pupil (whose effective
+		// rotation made the two coincide) - but for the cheek rig
+		// (rot=(-90,0,-90), SCA_Y=97.4157) it maps the 97x stretch onto
+		// the ancestor chain's LIVE axis instead of its 0.0001-squashed
+		// axis: the world matrix collapses to the (0, 111-162, 0) razor
+		// sheets = THE EYE STRIPES. XFAWA_MATRIX_LEGACY=1 restores the
+		// S77 behavior for A/B comparison.
+		static IntType legacyMatrix = -1;
+		if (legacyMatrix == -1)
+			legacyMatrix = (environment_get_variable("XFAWA_MATRIX_LEGACY") == "1" ? 1 : 0);
+		if (legacyMatrix == 1)
+		{
+			// S77 legacy: math T*R^T*S (scale on the RAW MESH axes first).
+			return Matrix::Scale(scaleX, scaleY, scaleZ) *
+				   Matrix::Rotation(rotX, rotY, rotZ).GetTransposed() *
+				   Matrix::Translation(posX, posY, posZ);
+		}
+		// GM-literal: math T*S*R (rotation first, then scale, then
+		// translation; operator* is REVERSED - X*Y*Z = math Z*Y*X - so the
+		// C++ chain order is Rotation * Scale * Translation).
+		return Matrix::Rotation(rotX, rotY, rotZ) *
+			   Matrix::Scale(scaleX, scaleY, scaleZ) *
 			   Matrix::Translation(posX, posY, posZ);
 	}
 
