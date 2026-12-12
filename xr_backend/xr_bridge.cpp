@@ -702,6 +702,77 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 	// question is why OUR render of it differs from native's (bold
 	// face-crossing bands vs native's faint edge slivers) - that needs a
 	// FRESH native export of the CURRENT project for pixel comparison.
+	// S94b: DEGENERATE-TRANSFORM GUARD (matrix-BASIS based - not the S89d
+	// span guard which measured vertex extents and ate legit geometry).
+	// The eye stripes = draws whose WORLD matrix carries a collapsed basis
+	// (0.0002, 0.0036, 111-203): a 97x-stretched part inside a 0.001-
+	// squashed ancestor chain renders as a near-camera-crossing ribbon
+	// whose GL-clipped rasterization = the broad flat bands over the face.
+	// Native rasterizes the same geometry to faint edge slivers. The user
+	// confirms the vertical object is accidental scene content ("不重要")
+	// - drop it from the XR render. Legit geometry max basis = 10.1 (hair);
+	// the tim text plane (the S89d victim) has basis ~1-2 (a big QUAD, not
+	// a scaled matrix) - survives. Threshold: basis length > 20.
+	{
+		const float bx2 = s_world[0] * s_world[0] + s_world[1] * s_world[1] + s_world[2] * s_world[2];
+		const float by2 = s_world[4] * s_world[4] + s_world[5] * s_world[5] + s_world[6] * s_world[6];
+		const float bz2 = s_world[8] * s_world[8] + s_world[9] * s_world[9] + s_world[10] * s_world[10];
+		const float bmax = bx2 > by2 ? (bx2 > bz2 ? bx2 : bz2) : (by2 > bz2 ? by2 : bz2);
+		const float bmin = bx2 < by2 ? (bx2 < bz2 ? bx2 : bz2) : (by2 < bz2 ? by2 : bz2);
+		int behind = 0, front = 0;
+		bool drop = (bmax > 400.0f);
+		// S94c: the SECOND band source - the PAPER-THIN RIBBON draws
+		// (basis min < 0.002 = the 0.0005-squashed chain direction, basis
+		// max > 1 = still large) whose vertices CROSS the camera plane.
+		// The 11-unit ribbons sit AT the face (2 units from the camera)
+		// and their 400-unit-class siblings reach behind it: the GL clip
+		// of the crossing triangles = the broad flat bands. The legit
+		// paper-thin geometry (the eyelids, SCA_Y=0.0001) sits AT the
+		// face 2 units IN FRONT - no crossing - survives. The tim plane
+		// is already dropped by the S89j crossing guard.
+		if (!drop && bmin < 0.000004f /* 0.002^2 */)
+		{
+			const float fx = (float)(s_camT[0] - s_camF[0]);
+			const float fy = (float)(s_camT[2] - s_camF[2]);
+			const float fz = (float)(s_camT[1] - s_camF[1]);
+			float sx0 = 1e9f, sx1 = -1e9f, sy0 = 1e9f, sy1 = -1e9f, sz0 = 1e9f, sz1 = -1e9f;
+			for (int v = 0; v < numVerts; v++) {
+				const MeshRasterVertex& o = q.verts[v];
+				const float dx = o.px - (float)s_camF[0], dy = o.py - (float)s_camF[2], dz = o.pz - (float)s_camF[1];
+				const float dd = dx * fx + dy * fy + dz * fz;
+				if (dd < 0.0f) behind++; else front++;
+				if (o.px < sx0) sx0 = o.px; if (o.px > sx1) sx1 = o.px;
+				if (o.py < sy0) sy0 = o.py; if (o.py > sy1) sy1 = o.py;
+				if (o.pz < sz0) sz0 = o.pz; if (o.pz > sz1) sz1 = o.pz;
+			}
+			const float span = sx1 - sx0;
+			const float spany = sy1 - sy0;
+			const float spanz = sz1 - sz0;
+			const float spanMax = span > spany ? (span > spanz ? span : spanz) : (spany > spanz ? spany : spanz);
+			// the ribbon = paper-thin AND crossing AND HUGE (400+ units);
+			// the legit paper-thin parts at the face = crossing but SMALL
+			// (<1 unit). The tim plane is dropped by S89j before this.
+			if (behind > 0 && front > 0 && spanMax > 100.0f)
+				drop = true;
+		}
+		if (drop)
+		{
+			static int s_basisDrops = 0;
+			if (s_basisDrops < 60) {
+				char lp[MAX_PATH];
+				snprintf(lp, sizeof(lp), "%s\\exploded_draws.txt", s_outDir.c_str());
+				FILE* lf = fopen(lp, "ab");
+				if (lf) {
+					fprintf(lf, "S94c drop frame=%d texFor=%llu basis=(%.4f,%.4f,%.4f) behind/front=%d/%d t=(%.2f,%.2f,%.2f)\r\n",
+						s_exportFrame, (unsigned long long)s_lastTexFor,
+						sqrtf(bx2), sqrtf(by2), sqrtf(bz2), behind, front, s_world[12], s_world[13], s_world[14]);
+					fclose(lf);
+				}
+				s_basisDrops++;
+			}
+			return;
+		}
+	}
 	q.cull = s_drawCull; // S83b
 	q.glow = (s_drawGlow > 0.5f); q.onlyGlow = (s_drawOnlyGlow > 0.5f); // S56
 	q.glowColor[0] = s_drawGlowColor[0]; q.glowColor[1] = s_drawGlowColor[1]; q.glowColor[2] = s_drawGlowColor[2]; // S56
@@ -975,7 +1046,72 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 	}
 	// S78: no post-bake item-scale composition here anymore - the keyframe
 	// scale travels inside the world matrix (see the S78 note above).
+	// S96: PER-TRIANGLE near-camera-crossing cull for the PAPER-THIN draws
+	// (the world matrix basis min < 0.002 = the 0.0005-squashed ancestor
+	// chain). The eye stripes = the ribbon triangles of these draws: huge
+	// (100-400 unit edges) triangles that CROSS the camera plane - the GL
+	// clips them into the broad flat bands over the face. Native renders
+	// the same ribbons as faint slivers (its D3D raster of the same clip).
+	// Per-TRIANGLE (not per-draw): the legit paper-thin geometry (the
+	// eyelids, SCA_Y=0.0001) has SMALL triangles (<1 unit edges) that
+	// survive; only the huge crossing ribbon triangles are dropped.
+	// Positioned AFTER the vertex bake (q.verts populated) - the earlier
+	// S94c/d attempt sat before the bake where q.verts was empty and the
+	// crossing/span tests never fired (the 0/0 in the logs).
+	{
+		const float bx2 = s_world[0] * s_world[0] + s_world[1] * s_world[1] + s_world[2] * s_world[2];
+		const float by2 = s_world[4] * s_world[4] + s_world[5] * s_world[5] + s_world[6] * s_world[6];
+		const float bz2 = s_world[8] * s_world[8] + s_world[9] * s_world[9] + s_world[10] * s_world[10];
+		const float bmin2 = bx2 < by2 ? (bx2 < bz2 ? bx2 : bz2) : (by2 < bz2 ? by2 : bz2);
+	if (bmin2 < 0.000004f && q.idx.size() >= 3) {
+		const float fx = (float)(s_camT[0] - s_camF[0]);
+		const float fy = (float)(s_camT[2] - s_camF[2]);
+		const float fz = (float)(s_camT[1] - s_camF[1]);
+		std::vector<uint32_t> kept;
+		kept.reserve(q.idx.size());
+		int droppedTris = 0, keptTris = 0;
+		for (size_t t = 0; t + 2 < q.idx.size(); t += 3) {
+			const MeshRasterVertex* vs[3] = { &q.verts[q.idx[t]], &q.verts[q.idx[t+1]], &q.verts[q.idx[t+2]] };
+			int beh = 0, fro = 0;
+			float dd[3];
+			for (int k = 0; k < 3; k++) {
+				const float dx = vs[k]->px - (float)s_camF[0];
+				const float dy = vs[k]->pz - (float)s_camF[2];
+				const float dz = vs[k]->py - (float)s_camF[1];
+				dd[k] = dx * fx + dy * fy + dz * fz;
+				if (dd[k] < 0.0f) beh++; else fro++;
+			}
+			bool huge = false;
+			if (beh > 0 && fro > 0) {
+				const float e0 = (vs[0]->px-vs[1]->px)*(vs[0]->px-vs[1]->px) + (vs[0]->py-vs[1]->py)*(vs[0]->py-vs[1]->py) + (vs[0]->pz-vs[1]->pz)*(vs[0]->pz-vs[1]->pz);
+				const float e1 = (vs[1]->px-vs[2]->px)*(vs[1]->px-vs[2]->px) + (vs[1]->py-vs[2]->py)*(vs[1]->py-vs[2]->py) + (vs[1]->pz-vs[2]->pz)*(vs[1]->pz-vs[2]->pz);
+				const float e2 = (vs[2]->px-vs[0]->px)*(vs[2]->px-vs[0]->px) + (vs[2]->py-vs[0]->py)*(vs[2]->py-vs[0]->py) + (vs[2]->pz-vs[0]->pz)*(vs[2]->pz-vs[0]->pz);
+				const float emax = e0 > e1 ? (e0 > e2 ? e0 : e2) : (e1 > e2 ? e1 : e2);
+				if (emax > 10000.0f) // edge > 100 units
+					huge = true;
+			}
+			if (huge) { droppedTris++; continue; }
+			kept.push_back(q.idx[t]); kept.push_back(q.idx[t+1]); kept.push_back(q.idx[t+2]);
+			keptTris++;
+		}
+		if (droppedTris > 0) {
+			q.idx.swap(kept);
+			static int s_triDropLines = 0;
+			if (s_triDropLines < 40) {
+				char lp[MAX_PATH];
+				snprintf(lp, sizeof(lp), "%s\\exploded_draws.txt", s_outDir.c_str());
+				FILE* lf = fopen(lp, "ab");
+				if (lf) {
+					fprintf(lf, "S96 tri-drop frame=%d texFor=%llu dropped=%d kept=%d\r\n",
+						s_exportFrame, (unsigned long long)s_lastTexFor, droppedTris, keptTris);
+					fclose(lf);
+				}
+				s_triDropLines++;
+			}
+		}
+	}
 	// S89j: CAMERA-PLANE CROSSING guard. The tim text plane (475 units wide)
+	}
 	// crosses the camera plane at the wide shots: the part of the quad
 	// BEHIND the camera projects mirrored to gigantic wrong-screen coords
 	// (the measured screen bbox was px=[-7743,18622] - the whole frame!),
