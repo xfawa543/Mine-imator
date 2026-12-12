@@ -241,19 +241,19 @@ namespace CppProject
 		if (noPos && !noRot && noScale)
 			return Matrix::Rotation(rotX, rotY, rotZ);
 
-		// S93: THE MATRIX_BUILD CONVENTION FIX. The GM manual (matrix_build
-		// page) is explicit: "first apply rotation, THEN scale" and the
-		// operation order is YXZ - i.e. math T*S*R (the scale lands on the
-		// POST-ROTATION axes; the BBMOD tutorial's skew note confirms it).
-		// The S77 rewrite moved the scale BEFORE the rotation (math
-		// T*R^T*S) and accidentally fixed the pupil (whose effective
-		// rotation made the two coincide) - but for the cheek rig
-		// (rot=(-90,0,-90), SCA_Y=97.4157) it maps the 97x stretch onto
-		// the ancestor chain's LIVE axis instead of its 0.0001-squashed
-		// axis: the world matrix collapses to the (0, 111-162, 0) razor
-		// sheets = THE EYE STRIPES. Dead. No appeals.
-		return Matrix::Rotation(rotX, rotY, rotZ) *
-			   Matrix::Scale(scaleX, scaleY, scaleZ) *
+		// S93 REVERTED (S93c): the T*S*R experiment rendered EVERY tls
+		// and objects EMPTY - the whole runtime pipeline (the parent-chain
+		// compositions, matrix_remove_scale/rotation's column-length
+		// scale extraction, the dll's SwapYZ path) is built around the
+		// S77 column convention; matrix_build cannot be switched in
+		// isolation. The S77 convention is RESTORED. The stripe root
+		// cause is NOT here: the razor-sheet matrices are identical
+		// computations native also performs (the chain values were
+		// proven correct) - native HIDES them via per-object backface
+		// culling (backfaces:false on the cheek tls), which the export
+		// cmd disables with XFAWA_CULL=0.
+		return Matrix::Scale(scaleX, scaleY, scaleZ) *
+			   Matrix::Rotation(rotX, rotY, rotZ).GetTransposed() *
 			   Matrix::Translation(posX, posY, posZ);
 	}
 
