@@ -696,6 +696,12 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 	q.mixColor[0] = s_drawMix[0]; q.mixColor[1] = s_drawMix[1]; q.mixColor[2] = s_drawMix[2]; // S79
 	q.mixPercent = s_drawMixPercent;
 	for (int ce = 0; ce < 15; ce++) q.colorsExt[ce] = s_drawColorsExt[ce]; // S83
+	// S94 REVERTED: the vertical stretched object is LEGITIMATE scene
+	// geometry (the user enlarged it accidentally-on-purpose; native draws
+	// it too). A basis guard would eat it = a new divergence. The real
+	// question is why OUR render of it differs from native's (bold
+	// face-crossing bands vs native's faint edge slivers) - that needs a
+	// FRESH native export of the CURRENT project for pixel comparison.
 	q.cull = s_drawCull; // S83b
 	q.glow = (s_drawGlow > 0.5f); q.onlyGlow = (s_drawOnlyGlow > 0.5f); // S56
 	q.glowColor[0] = s_drawGlowColor[0]; q.glowColor[1] = s_drawGlowColor[1]; q.glowColor[2] = s_drawGlowColor[2]; // S56
