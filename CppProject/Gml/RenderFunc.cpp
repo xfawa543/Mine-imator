@@ -241,19 +241,22 @@ namespace CppProject
 		if (noPos && !noRot && noScale)
 			return Matrix::Rotation(rotX, rotY, rotZ);
 
-		// S93 REVERTED (S93c): the T*S*R experiment rendered EVERY tls
-		// and objects EMPTY - the whole runtime pipeline (the parent-chain
-		// compositions, matrix_remove_scale/rotation's column-length
-		// scale extraction, the dll's SwapYZ path) is built around the
-		// S77 column convention; matrix_build cannot be switched in
-		// isolation. The S77 convention is RESTORED. The stripe root
-		// cause is NOT here: the razor-sheet matrices are identical
-		// computations native also performs (the chain values were
-		// proven correct) - native HIDES them via per-object backface
-		// culling (backfaces:false on the cheek tls), which the export
-		// cmd disables with XFAWA_CULL=0.
-		return Matrix::Scale(scaleX, scaleY, scaleZ) *
-			   Matrix::Rotation(rotX, rotY, rotZ).GetTransposed() *
+		// S95: THE LAST STANDING CANDIDATE - math T*S*R^T. Evidence chain:
+		// - math T*R^T*S (S77, current): the pupil renders correctly but the
+		//   cheek rig (rot=(-90,0,-90), SCA_Y=97.4157) maps its 97x stretch
+		//   onto the ancestor chain's LIVE 1.6677 axis = the (0,111-162,0)
+		//   razor sheets = THE EYE STRIPES (spike-proven).
+		// - math T*S*R: inverts every rotation (the S93 experiment rendered
+		//   the whole scene empty) - dead.
+		// - math T*S*R^T (the S77-pre arrangement): under the CURRENT
+		//   pipeline (all post-S77 fixes in place) it maps the cheek's
+		//   stretch onto the chain's X (0.1133) = an 11-unit sheet instead
+		//   of the 162 explosion. The S77-era pupil breakage attribution to
+		//   this arrangement is unproven - that commit bundled changes.
+		// Numerically: cheek world col1 = 97.4157 * 0.1133 = 11.04 (sane)
+		// vs the observed 162.377 explosion.
+		return Matrix::Rotation(rotX, rotY, rotZ).GetTransposed() *
+			   Matrix::Scale(scaleX, scaleY, scaleZ) *
 			   Matrix::Translation(posX, posY, posZ);
 	}
 
