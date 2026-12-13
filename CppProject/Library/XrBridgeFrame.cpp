@@ -75,6 +75,8 @@ namespace CppProject
 		extern RealType lib_xr_bridge_set_draw_colors_ext(RealType rgbAdd, RealType rgbSub, RealType hsbAdd, RealType hsbSub, RealType hsbMul);
 		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
 		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
+		// S100: per-draw blend factors (native blend_mode parity; optional).
+		extern RealType lib_xr_bridge_set_draw_blend(RealType src, RealType dst);
 		s_gmlFrame += IntType(1);
 		if (!s_bridgeReady)
 		{
@@ -325,6 +327,36 @@ namespace CppProject
 								idArr(tl, value_inherit).Value(e_value_RGB_ADD), idArr(tl, value_inherit).Value(e_value_RGB_SUB),
 								idArr(tl, value_inherit).Value(e_value_HSB_ADD), idArr(tl, value_inherit).Value(e_value_HSB_SUB), idArr(tl, value_inherit).Value(e_value_HSB_MUL));
 			lib_xr_bridge_set_draw_state_glow(glowF, onlyGlowF, idVar(tl, glow_texture), idArr(tl, value_inherit).Value(e_value_GLOW_COLOR));
+			// S100: per-draw blend (native render_world_tl L1110-1125). A
+			// non-"normal" blend_mode resolves through blend_mode_map exactly
+			// like native gpu_set_blendmode and sets the GL blend for this
+			// draw; "normal" (and unknown modes) keep the default. Without
+			// this, additive tls (the meme's R/G/B light beams) draw with the
+			// default alpha blend: their coplanar siblings z-fight per MSAA
+			// sample and produce the fine RGB stripe noise over the face.
+			{
+				StringType bm = idVar(tl, blend_mode);
+				if (bm != /*"normal"*/ STR(603))
+				{
+					VarType blend = DsMap(global::blend_mode_map).Value(bm);
+					RealType bsrc = 0, bdst = 0;
+					if (is_array(blend))
+					{
+						bsrc = (RealType)(IntType)blend.Value(IntType(0));
+						bdst = (RealType)(IntType)blend.Value(IntType(1));
+					}
+					else
+					{
+						IntType bmId = (IntType)blend;
+						if (bmId == bm_add) { bsrc = bm_src_alpha; bdst = bm_one; }
+						else if (bmId == bm_subtract) { bsrc = bm_zero; bdst = bm_inv_src_color; }
+						else if (bmId == bm_max) { bsrc = bm_src_alpha; bdst = bm_inv_src_color; }
+					}
+					lib_xr_bridge_set_draw_blend(bsrc, bdst);
+				}
+				else
+					lib_xr_bridge_set_draw_blend(0, 0);
+			}
 			VarType t = idVar(tl, type);
 			MatrixType m = idMat(tl, matrix_render);
 			// S4: per-frame texture lookup. BODYPART is keyed per SHAPE inside

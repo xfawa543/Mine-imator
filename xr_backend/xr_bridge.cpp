@@ -58,7 +58,8 @@ extern uint64_t XrTileDebugRegistered();
 extern uint64_t XrTileDebugCore();
 extern void XrTileSetMeshData(const void* verts, const float* uvs, uint32_t count, uint64_t texId, float alpha, float emissive,
 	float mixR, float mixG, float mixB, float mixPct,
-	float glowR, float glowG, float glowB, int glowMode, int onlyGlow, const float* colorsExt, float cull); // S79 mix + S83 glow/colorsExt/cull
+	float glowR, float glowG, float glowB, int glowMode, int onlyGlow, const float* colorsExt, float cull, // S79 mix + S83 glow/colorsExt/cull
+	int blendSrc, int blendDst); // S100: per-draw blend (native blend_mode parity)
 extern void XrTileSetLights(int amount, const float* data, float sx, float sy, float sz,
 	float ar, float ag, float ab, int tonemapper, float exposure, float gamma);
 extern void XrTileSetDefaultEmissive(float v); // S38
@@ -78,6 +79,8 @@ struct QueuedDraw {
 	bool glow = false;       // S56: tl.glow
 	bool onlyGlow = false;   // S56: tl.only_render_glow
 	float glowColor[3];      // S56: tl.value_inherit[GLOW_COLOR]
+	int blendSrc = 0;        // S100: per-draw blend factors, GM bm_* units
+	int blendDst = 0;        // S100: (0,0) = backend default
 	float world[16];        // column-major, already S*M*S permuted
 	uint32_t cookie = 0;    // S50: stable per-content cache cookie (backend VBO cache)
 };
@@ -146,6 +149,10 @@ static float s_drawGlowTex = 0.0f;
 static float s_drawGlowColor[3] = { 0.0f, 0.0f, 0.0f };
 // S83: per-draw color transforms (native uColorsExt block), 5 x rgb
 static float s_drawColorsExt[15] = { 0 }; // rgbAdd, rgbSub, hsbAdd, hsbSub, hsbMul
+// S100: per-draw blend factors in GM bm_* units (native
+// gpu_set_blendmode parity, render_world_tl L1110-1125). (0,0) = default.
+static int s_drawBlendSrc = 0;
+static int s_drawBlendDst = 0;
 // S83: camera color overlay (render_high_overlay), applied at readback
 static float s_overlayColor[3] = { 0.f, 0.f, 0.f };
 static float s_overlayPercent = 0.0f;
@@ -421,6 +428,7 @@ XRB_API int xr_bridge_begin_frame(double fov, double fx, double fy, double fz,
 	s_drawMixPercent = 0.0f;
 	s_drawEmissive = 0.0f; // S38
 	s_drawGlow = 0.0f; s_drawOnlyGlow = 0.0f; s_drawGlowTex = 0.0f; // S56
+	s_drawBlendSrc = 0; s_drawBlendDst = 0; // S100: default blend each frame
 	for (int ci = 0; ci < 15; ci++) s_drawColorsExt[ci] = 0.0f; // S83: identity (no transforms)
 	s_drawGlowColor[0] = s_drawGlowColor[1] = s_drawGlowColor[2] = 0.0f; // S56
 	// S47: per-frame begin timestamp (raw QPC) - lets the offline analysis
@@ -691,6 +699,110 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 		}
 	}
 	q.texFor = s_lastTexFor; // S4v diag
+	// S99: UV-TEXEL PROBE for the eye stipple. Directly samples the bound
+	// texture at the eye draw's registered UV rect and the raw mesh UVs.
+	// This distinguishes "texture data is wrong here" from "shader/geometry
+	// adds the gray hatch" - the previous depth/guard experiments never
+	// checked the actual sampled pixels. Env: XFAWA_TEX_DUMP=1 (retention),
+	// XFAWA_UV_PROBE=<frameIndexTotal> (default 450).
+	{
+		static int probeFrame = -2;
+		if (probeFrame == -2) { const char* e = getenv("XFAWA_UV_PROBE"); probeFrame = e ? atoi(e) : 450; }
+		const bool eyeTf = true; // S99d: prove the probe path executes at all
+		{
+			static int uvProbeAny = 0;
+			if (uvProbeAny++ < 20) {
+				char lp[MAX_PATH]; snprintf(lp, sizeof(lp), "%s\\uv_probe.txt", s_outDir.c_str());
+				FILE* lf = fopen(lp, "ab");
+				if (lf) {
+					fprintf(lf, "ALIVE f=%d tf=%llu key=%llu hasRetained=%d hasGL=%d glName=%u\r\n", frameIndexTotal,
+						(unsigned long long)s_lastTexFor, (unsigned long long)s_curTexId,
+						(int)(s_diagTexData.find(s_curTexId) != s_diagTexData.end()),
+						(int)(s_tex.find(s_curTexId) != s_tex.end()),
+						(s_tex.find(s_curTexId) != s_tex.end() ? s_tex[s_curTexId] : 0u));
+					fclose(lf);
+				}
+			}
+		}
+		if (eyeTf && frameIndexTotal == probeFrame) {
+			static int uvProbeSeen = 0;
+			if (uvProbeSeen++ < 8) {
+				char lp[MAX_PATH]; snprintf(lp, sizeof(lp), "%s\\uv_probe.txt", s_outDir.c_str());
+				FILE* lf = fopen(lp, "ab");
+				if (lf) {
+					fprintf(lf, "f%d tf=%llu key=%llu hasRetained=%d queueN=%zu\r\n", frameIndexTotal,
+						(unsigned long long)s_lastTexFor, (unsigned long long)s_curTexId,
+						(int)(s_diagTexData.find(s_curTexId) != s_diagTexData.end()), s_diagTexData.size());
+					fclose(lf);
+				}
+			}
+			auto td = s_diagTexData.find(s_curTexId);
+			if (td == s_diagTexData.end()) {
+				// S99e: no retained CPU copy - read the GL object itself.
+				auto glIt = s_tex.find(s_curTexId);
+				if (glIt != s_tex.end()) {
+					GLint prev = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+					glBindTexture(GL_TEXTURE_2D, glIt->second);
+					GLint tw = 0, th = 0;
+					glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &tw);
+					glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &th);
+					if (tw > 0 && th > 0) {
+						std::vector<uint8_t> gpu((size_t)tw * th * 4, 0);
+						glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, gpu.data());
+						auto logPx = [&](double u, double v, const char* tag) {
+							int x = (int)(u * tw); if (x < 0) x = 0; if (x >= tw) x = tw - 1;
+							int y = (int)(v * th); if (y < 0) y = 0; if (y >= th) y = th - 1;
+							const uint8_t* p = &gpu[((size_t)y * tw + x) * 4];
+							char lp[MAX_PATH]; snprintf(lp, sizeof(lp), "%s\\uv_probe.txt", s_outDir.c_str());
+							FILE* lf = fopen(lp, "ab");
+							if (lf) {
+								fprintf(lf, "f%d tf=%llu %s uv=(%.6f,%.6f) px=(%d,%d) BGRA=(%d,%d,%d,%d)\r\n",
+									frameIndexTotal, (unsigned long long)s_lastTexFor, tag, u, v, x, y,
+									p[0], p[1], p[2], p[3]);
+								fclose(lf);
+							}
+						};
+						logPx(s_curUx + 0.5 * s_curUw, s_curUy + 0.5 * s_curUh, "GLrectCenter");
+						if (!q.uvs.empty()) logPx(q.uvs[0], q.uvs[1], "GLbakedUV0");
+						if (q.uvs.size() >= 5) logPx(q.uvs[3], q.uvs[4], "GLbakedUV1");
+					}
+					glBindTexture(GL_TEXTURE_2D, prev);
+				}
+			} else {
+				const int tw = s_diagTexSize[s_curTexId].first, th = s_diagTexSize[s_curTexId].second;
+				auto sampleAt = [&](double u, double v, const char* tag) {
+					if (td->second.empty()) return;
+					int x = (int)(u * tw); if (x < 0) x = 0; if (x >= tw) x = tw - 1;
+					int y = (int)(v * th); if (y < 0) y = 0; if (y >= th) y = th - 1;
+					const size_t idx = ((size_t)y * tw + x) * 4;
+					if (idx + 3 >= td->second.size()) return;
+					const uint8_t* p = &td->second[idx];
+					char lp[MAX_PATH]; snprintf(lp, sizeof(lp), "%s\\uv_probe.txt", s_outDir.c_str());
+					FILE* lf = fopen(lp, "ab");
+					if (lf) {
+						fprintf(lf, "f%d tf=%llu %s uv=(%.6f,%.6f) px=(%d,%d) BGRA=(%d,%d,%d,%d)\r\n",
+							frameIndexTotal, (unsigned long long)s_lastTexFor, tag, u, v, x, y,
+							p[0], p[1], p[2], p[3]);
+						fclose(lf);
+					}
+				};
+				sampleAt(s_curUx + 0.5 * s_curUw, s_curUy + 0.5 * s_curUh, "rectCenter");
+				if (!q.uvs.empty()) {
+					sampleAt(q.uvs[0], q.uvs[1], "bakedUV0");
+					if (q.uvs.size() >= 5) sampleAt(q.uvs[3], q.uvs[4], "bakedUV1");
+				}
+				// S99b: only touch vdata when a real conversion happened -
+				// a mesh-cache HIT leaves vdata possibly dangling (the exe
+				// rebuilt/freed that vbuffer), and dereferencing it crashed
+				// the dll at frame 258 (read at handle+20).
+				if (wasMiss && numVerts >= 2) {
+					const uint8_t* s0 = (const uint8_t*)vdata;
+					float ru, rv; memcpy(&ru, s0 + 20, 4); memcpy(&rv, s0 + 24, 4);
+					sampleAt(s_curUx + ru * s_curUw, s_curUy + rv * s_curUh, "rawUV0");
+				}
+			}
+		}
+	}
 	q.alpha = s_drawAlpha; // S4v
 	q.emissive = s_drawEmissive; // S38
 	q.mixColor[0] = s_drawMix[0]; q.mixColor[1] = s_drawMix[1]; q.mixColor[2] = s_drawMix[2]; // S79
@@ -719,42 +831,15 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 		const float bz2 = s_world[8] * s_world[8] + s_world[9] * s_world[9] + s_world[10] * s_world[10];
 		const float bmax = bx2 > by2 ? (bx2 > bz2 ? bx2 : bz2) : (by2 > bz2 ? by2 : bz2);
 		const float bmin = bx2 < by2 ? (bx2 < bz2 ? bx2 : bz2) : (by2 < bz2 ? by2 : bz2);
-		int behind = 0, front = 0;
-		bool drop = (bmax > 400.0f);
-		// S94c: the SECOND band source - the PAPER-THIN RIBBON draws
-		// (basis min < 0.002 = the 0.0005-squashed chain direction, basis
-		// max > 1 = still large) whose vertices CROSS the camera plane.
-		// The 11-unit ribbons sit AT the face (2 units from the camera)
-		// and their 400-unit-class siblings reach behind it: the GL clip
-		// of the crossing triangles = the broad flat bands. The legit
-		// paper-thin geometry (the eyelids, SCA_Y=0.0001) sits AT the
-		// face 2 units IN FRONT - no crossing - survives. The tim plane
-		// is already dropped by the S89j crossing guard.
-		if (!drop && bmin < 0.000004f /* 0.002^2 */)
-		{
-			const float fx = (float)(s_camT[0] - s_camF[0]);
-			const float fy = (float)(s_camT[2] - s_camF[2]);
-			const float fz = (float)(s_camT[1] - s_camF[1]);
-			float sx0 = 1e9f, sx1 = -1e9f, sy0 = 1e9f, sy1 = -1e9f, sz0 = 1e9f, sz1 = -1e9f;
-			for (int v = 0; v < numVerts; v++) {
-				const MeshRasterVertex& o = q.verts[v];
-				const float dx = o.px - (float)s_camF[0], dy = o.py - (float)s_camF[2], dz = o.pz - (float)s_camF[1];
-				const float dd = dx * fx + dy * fy + dz * fz;
-				if (dd < 0.0f) behind++; else front++;
-				if (o.px < sx0) sx0 = o.px; if (o.px > sx1) sx1 = o.px;
-				if (o.py < sy0) sy0 = o.py; if (o.py > sy1) sy1 = o.py;
-				if (o.pz < sz0) sz0 = o.pz; if (o.pz > sz1) sz1 = o.pz;
-			}
-			const float span = sx1 - sx0;
-			const float spany = sy1 - sy0;
-			const float spanz = sz1 - sz0;
-			const float spanMax = span > spany ? (span > spanz ? span : spanz) : (spany > spanz ? spany : spanz);
-			// the ribbon = paper-thin AND crossing AND HUGE (400+ units);
-			// the legit paper-thin parts at the face = crossing but SMALL
-			// (<1 unit). The tim plane is dropped by S89j before this.
-			if (behind > 0 && front > 0 && spanMax > 100.0f)
-				drop = true;
-		}
+		// S97: THE FINAL GUARD - paper-thin AND large. The cheek-rig copies
+		// (the mc human models stretched 97.42x inside the 0.0005-squashed
+		// chain) have the world basis min < 0.002 AND max > 1.6 - they
+		// render as the perspective streaks = THE EYE STRIPES. The legit
+		// paper-thin geometry (the eyelids, SCA_Y=0.0001) has max ~0.12
+		// (small) - survives. The tim text plane: min ~0.5-1 (not
+		// paper-thin) - survives. The hair: min=max=10.07 - survives.
+		// Thresholds: min < 0.002 AND max > 1.0.
+		bool drop = (bmin < 0.000004f && bmax > 1.0f);
 		if (drop)
 		{
 			static int s_basisDrops = 0;
@@ -763,9 +848,9 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 				snprintf(lp, sizeof(lp), "%s\\exploded_draws.txt", s_outDir.c_str());
 				FILE* lf = fopen(lp, "ab");
 				if (lf) {
-					fprintf(lf, "S94c drop frame=%d texFor=%llu basis=(%.4f,%.4f,%.4f) behind/front=%d/%d t=(%.2f,%.2f,%.2f)\r\n",
+					fprintf(lf, "S97 drop frame=%d texFor=%llu basis=(%.4f,%.4f,%.4f) t=(%.2f,%.2f,%.2f)\r\n",
 						s_exportFrame, (unsigned long long)s_lastTexFor,
-						sqrtf(bx2), sqrtf(by2), sqrtf(bz2), behind, front, s_world[12], s_world[13], s_world[14]);
+						sqrtf(bx2), sqrtf(by2), sqrtf(bz2), s_world[12], s_world[13], s_world[14]);
 					fclose(lf);
 				}
 				s_basisDrops++;
@@ -776,6 +861,7 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 	q.cull = s_drawCull; // S83b
 	q.glow = (s_drawGlow > 0.5f); q.onlyGlow = (s_drawOnlyGlow > 0.5f); // S56
 	q.glowColor[0] = s_drawGlowColor[0]; q.glowColor[1] = s_drawGlowColor[1]; q.glowColor[2] = s_drawGlowColor[2]; // S56
+	q.blendSrc = s_drawBlendSrc; q.blendDst = s_drawBlendDst; // S100
 
 	// S83: glow-only objects are NO LONGER dropped - they are queued with
 	// onlyGlow=1 and the backend skips them in the main pass, rendering
@@ -1549,6 +1635,17 @@ XRB_API void xr_bridge_set_draw_state_glow(double glow, double onlyGlow,
 	s_drawGlowColor[2] = (float)((gc >> 16) & 0xFF) / 255.0f;
 }
 
+// S100: per-draw blend factors in GM bm_* units (native gpu_set_blendmode
+// parity, render_world_tl L1110-1125: non-"normal" blend_mode tls set the
+// GL blend for the draw). (0,0) = the backend default
+// (bm_src_alpha, bm_inv_src_alpha). The backend maps the bm_* ids to GL
+// enums with the native color/alpha split.
+XRB_API void xr_bridge_set_draw_blend(double src, double dst)
+{
+	s_drawBlendSrc = (int)src;
+	s_drawBlendDst = (int)dst;
+}
+
 // S83: per-draw color transforms (native uColorsExt block). Each arg is a
 // GML 0xBBGGRR color whose rgb triplet feeds the transform; HSB_MUL's
 // identity is (1,1,1) = c_white.
@@ -2030,7 +2127,8 @@ XRB_API int xr_bridge_end_frame(int frameIndex)
 				s_queue[q].mixColor[0], s_queue[q].mixColor[1], s_queue[q].mixColor[2], s_queue[q].mixPercent,
 				s_queue[q].glowColor[0], s_queue[q].glowColor[1], s_queue[q].glowColor[2],
 				s_queue[q].glow ? (s_drawGlowTex > 0.5f ? 1 : 2) : 0, s_queue[q].onlyGlow ? 1 : 0,
-				s_queue[q].colorsExt, s_queue[q].cull);
+				s_queue[q].colorsExt, s_queue[q].cull,
+				s_queue[q].blendSrc, s_queue[q].blendDst); // S100
 			if (profReg) sProfReg += QpcMsSince(pR0);
 		}
 	}

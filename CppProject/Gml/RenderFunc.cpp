@@ -241,22 +241,18 @@ namespace CppProject
 		if (noPos && !noRot && noScale)
 			return Matrix::Rotation(rotX, rotY, rotZ);
 
-		// S95: THE LAST STANDING CANDIDATE - math T*S*R^T. Evidence chain:
-		// - math T*R^T*S (S77, current): the pupil renders correctly but the
-		//   cheek rig (rot=(-90,0,-90), SCA_Y=97.4157) maps its 97x stretch
-		//   onto the ancestor chain's LIVE 1.6677 axis = the (0,111-162,0)
-		//   razor sheets = THE EYE STRIPES (spike-proven).
-		// - math T*S*R: inverts every rotation (the S93 experiment rendered
-		//   the whole scene empty) - dead.
-		// - math T*S*R^T (the S77-pre arrangement): under the CURRENT
-		//   pipeline (all post-S77 fixes in place) it maps the cheek's
-		//   stretch onto the chain's X (0.1133) = an 11-unit sheet instead
-		//   of the 162 explosion. The S77-era pupil breakage attribution to
-		//   this arrangement is unproven - that commit bundled changes.
-		// Numerically: cheek world col1 = 97.4157 * 0.1133 = 11.04 (sane)
-		// vs the observed 162.377 explosion.
-		return Matrix::Rotation(rotX, rotY, rotZ).GetTransposed() *
-			   Matrix::Scale(scaleX, scaleY, scaleZ) *
+		// S95 REVERTED (S95b): the T*S*R^T experiment scrambled the models
+		// in the editor preview (the user verdict) - the S77 arrangement
+		// (math T*R^T*S) is the only one that renders the models correctly.
+		// The stripes are NOT a matrix_build problem: the razor-sheet
+		// matrices are what native computes too (the chain values are
+		// correct) - the difference is in the DLL's rasterization of the
+		// degenerate near-camera geometry (native clips it to faint edge
+		// slivers, ours paints broad bands). The fix = the S94 basis guard
+		// in the dll (the user accepts dropping the accidental vertical
+		// object from the XR render).
+		return Matrix::Scale(scaleX, scaleY, scaleZ) *
+			   Matrix::Rotation(rotX, rotY, rotZ).GetTransposed() *
 			   Matrix::Translation(posX, posY, posZ);
 	}
 

@@ -96,9 +96,11 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	typedef void (*XrSetColorsExtFn)(double, double, double, double, double);
 	typedef void (*XrSetOverlayFn)(double, double);
 	typedef void (*XrSetCullFn)(double);
+	typedef void (*XrSetBlendFn)(double, double); // S100: per-draw blend factors
 	static XrSetColorsExtFn s_setColorsExt = nullptr;
 	static XrSetOverlayFn s_setOverlay = nullptr;
 	static XrSetCullFn s_setDrawCull = nullptr;
+	static XrSetBlendFn s_setDrawBlend = nullptr; // S100: optional (older dlls)
 	static int s_frameIndex = 0;
 
 	static bool LoadBridge()
@@ -140,6 +142,8 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	s_setColorsExt = (XrSetColorsExtFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_colors_ext");
 	s_setOverlay = (XrSetOverlayFn)GetProcAddress(s_bridge, "xr_bridge_set_overlay");
 	s_setDrawCull = (XrSetCullFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_cull");
+	// S100: optional - absent in older dlls
+	s_setDrawBlend = (XrSetBlendFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_blend");
 		s_setDrawColor = (XrSetColorFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_color");
 		s_setDrawMix = (XrSetMixFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_mix");
 		// S77: the item's keyframed scale (optional; absent in older dlls)
@@ -587,6 +591,18 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		{
 			s_setDrawStateGlow((double)glow, (double)onlyGlow,
 				(double)glowTex, (double)glowColor);
+			return 1;
+		}
+		return 0;
+	}
+
+	// S100: per-draw blend factors in GM bm_* units (native gpu_set_blendmode
+	// parity). Optional export - absent in older xr_bridge.dll builds.
+	RealType lib_xr_bridge_set_draw_blend(RealType src, RealType dst)
+	{
+		if (s_setDrawBlend)
+		{
+			s_setDrawBlend((double)src, (double)dst);
 			return 1;
 		}
 		return 0;
