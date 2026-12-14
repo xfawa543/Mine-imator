@@ -239,7 +239,13 @@ namespace CppProject
 			return Matrix::Scale(scaleX, scaleY, scaleZ);
 
 		if (noPos && !noRot && noScale)
-			return Matrix::Rotation(rotX, rotY, rotZ);
+			// S108: the S95b revert restored the main T*R^T*S line but MISSED
+			// this early return - the S95 experiment had transposed it away.
+			// R and R^T are inverse rotations: with R, every rotated no-scale
+			// tl (the camera, all the default-scale character parts) faced/
+			// posed BACKWARDS = the camera-orientation bug and the scrambled
+			// models. Meme25/Meme62-era exes had the transposed form.
+			return Matrix::Rotation(rotX, rotY, rotZ).GetTransposed();
 
 		// S95 REVERTED (S95b): the T*S*R^T experiment scrambled the models
 		// in the editor preview (the user verdict) - the S77 arrangement
