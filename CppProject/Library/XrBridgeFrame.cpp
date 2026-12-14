@@ -1028,26 +1028,28 @@ namespace CppProject
 							ires = global::mc_res;
 						if (idInt(ires, item_sheet_texture) != null_)
 						{
-							// S56w: register the item sheet DIRECTLY FROM ITS PNG
-							// FILE (the GM texture-page mirror is blank).
-							// S78r: the draw rect must be IDENTITY (0,0,1,1) -
-							// the item mesh's baked UVs are already SHEET-ABSOLUTE
-							// (render_generate_item bakes t = slottex..slottex +
-							// 1/16; measured f597 d2 rawUV=(0.3125,0)..(0.375,0)
-							// = cell 5) and the texture = the whole sheet PNG,
-							// so the dll bake (final = ux + raw*uw) must pass
-							// them through untouched. The S57 inverse rect
-							// (-col,-row,gwid,ghei) mapped the cell UVs onto
-							// [0,1] = the whole 16x16 sheet (the stripe noise
-							// over the eye whites); S78p's cell rect assumed
-							// 0..1 mesh UVs and would squeeze the design into
-							// 1/256 of the sheet (never deployed, also wrong).
-							BoolType ok = lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), RealType(0), RealType(0), RealType(1), RealType(1));
-							if (!ok)
+							// S111: the PAINTED sheet surface beats the PNG file.
+							// The S56w path read the FILE (the striped
+							// placeholder template) and always succeeded, so
+							// the surface MI painted at runtime never reached
+							// the eyes: the eye quads sampled the template's
+							// placeholder rows = the fine horizontal stripes
+							// over the eye sockets in EVERY export (the
+							// user's image: horizontal hatching over the
+							// sockets, green pupil on one side). reg_shape
+							// re-uploads the sprite's frame image every
+							// registration (the S56 fix) = the painted
+							// whites/pupils; the PNG file is only the
+							// fallback for the blank-GM-mirror case.
+							BoolType uploaded = false;
+							VarType ispr = idInt(ires, item_sheet_texture);
+							if (ispr > IntType(0) && sprite_exists(ispr))
+								uploaded = (lib_xr_bridge_reg_shape(rtl, ispr) > RealType(0));
+							if (!uploaded)
 							{
-								VarType ispr = idInt(ires, item_sheet_texture);
-								if (ispr > IntType(0) && sprite_exists(ispr))
-									lib_xr_bridge_reg_shape(rtl, ispr);
+								// S78r: the draw rect stays IDENTITY (0,0,1,1) -
+								// the item mesh's baked UVs are sheet-absolute.
+								lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), RealType(0), RealType(0), RealType(1), RealType(1));
 							}
 						}
 						else
