@@ -264,10 +264,14 @@ namespace CppProject
 			// S4u: the timeline eye toggle (hide=true tls never render).
 			if (idVar(tl, hide) > 0 && !global::render_hidden)
 				continue;
-			// S56: glow objects with only_render_glow render ONLY in the
-			// COLOR_GLOW pass, never in the main color pass.
-			if (idVar(tl, glow) > 0 && idVar(tl, only_render_glow) > 0)
-				continue;
+			// S105: the S56 skip is REMOVED. It dropped glow-only tls from the
+			// ONLY render_list iteration - the backend's COLOR_GLOW pass draws
+			// glowMode>0 queue entries, so a skipped tl never reached the glow
+			// pass either: the dark-scene glow (the glowing pupils, the R/G/B
+			// beams) was lost entirely (the fully-black f450/f150 scenes vs
+			// native's lit ones). Glow-only tls are now QUEUED with
+			// onlyGlow=1: the backend skips them in the main pass and draws
+			// them in its glow pass - exact native render_world_tl semantics.
 			// S83b: per-object culling. The mesh windings differ per builder
 			// (empirical): the eyelid CUBES need cull FRONT (the blocking
 			// wall is CCW - culling it reveals the pupil); the SURFACE/shape
@@ -300,27 +304,17 @@ namespace CppProject
 				}
 			}
 			// S53c/S56: the whole per-tl draw state in ONE call + glow state.
-			RealType glowF = IntType(0);
-			if (idVar(tl, glow) > 0)
-				glowF = IntType(1);
-			RealType onlyGlowF = IntType(0);
-			if (idVar(tl, only_render_glow) > 0)
-			{
-				// S88b: with the glow pass OFF (XFAWA_GLOW=0) the dll drops
-				// onlyGlow draws - the Yo model's RIGHT HAND
-				// (only_render_glow=true, glow=false) rendered NOTHING while
-				// the left hand (only_render_glow=false) was fine. With no
-				// glow pass to isolate it into, emit the tl as a NORMAL
-				// draw: the base mesh is what the viewer should see.
-				static RealType s_glowPassOn = -RealType(1);
-				if (s_glowPassOn < RealType(0))
-				{
-					StringType eg = environment_get_variable("XFAWA_GLOW");
-					s_glowPassOn = (eg == "0") ? RealType(0) : RealType(1);
-				}
-				if (s_glowPassOn > RealType(0))
-					onlyGlowF = IntType(1);
-			}
+			// S105: native render_world_tl L1006 - ONLY (glow>0 &&
+			// only_render_glow>0) tls are main-pass-skipped (they render in
+			// the COLOR_GLOW pass); a glow==0 tl renders in MAIN even with
+			// only_render_glow (the Yo right hand - the S88b case). The
+			// backend skips onlyGlow queue entries in the main pass and draws
+			// them in its glow pass, so onlyGlowF=1 is correct whenever
+			// glow>0 - the old XFAWA_GLOW=0 fallback (onlyGlowF=0 for all
+			// only_render_glow tls) wrongly main-drew glow-only tls when the
+			// pass was off and is gone together with the S56 skip.
+			RealType glowF = (idVar(tl, glow) > 0) ? IntType(1) : IntType(0);
+			RealType onlyGlowF = (glowF > IntType(0) && idVar(tl, only_render_glow) > 0) ? IntType(1) : IntType(0);
 			lib_xr_bridge_set_draw_state(clamp(idArr(tl, value_inherit).Value(e_value_ALPHA), IntType(0), IntType(1)), idArr(tl, value_inherit).Value(e_value_RGB_MUL), idArr(tl, value_inherit).Value(e_value_MIX_COLOR), idArr(tl, value_inherit).Value(e_value_MIX_PERCENT), idArr(tl, value_inherit).Value(e_value_EMISSIVE));
 							// S83: per-draw color transforms (native uColorsExt block, shader_color_fog_lights)
 							lib_xr_bridge_set_draw_colors_ext(
