@@ -258,6 +258,23 @@ namespace CppProject
 				continue;
 			if ((idArr(tl, value_inherit).Value(e_value_ALPHA) * IntType(1000)) == IntType(0))
 				continue;
+			// S110: native render_world_tl L16 - the non-renderable types
+			// return 0 before ANY drawing. WITHOUT this the AUDIO tl fell
+			// into the draw switch's default (shape) case and rendered as an
+			// OPAQUE BLACK textured quad (its 1000x1000 unpainted texture
+			// canvas) stuck at the composed position = the black face-cover
+			// and the "stripes" over the eyes in EVERY export since the
+			// first. The same list as native's L16 guard.
+			{
+				IntType st = idVar(tl, type);
+				if (st == e_tl_type_CHARACTER || st == e_tl_type_SPECIAL_BLOCK ||
+					st == e_tl_type_FOLDER || st == e_tl_type_BACKGROUND ||
+					st == e_tl_type_AUDIO || st == e_tl_type_PATH_POINT ||
+					st == e_tl_type_CAMERA || st == e_tl_type_SPOT_LIGHT ||
+					st == e_tl_type_POINT_LIGHT || st == e_tl_type_PARTICLE_SPAWNER ||
+					st == e_tl_type_LIGHT_SOURCE)
+					continue;
+			}
 			// S4q: HQ/LQ hide flags (the export-only hiding layer).
 			if ((global::_app->exportmovie_high_quality > 0 && idVar(tl, hq_hiding) > 0) || (!(global::_app->exportmovie_high_quality > 0) && idVar(tl, lq_hiding) > 0))
 				continue;

@@ -63,6 +63,8 @@ extern void XrTileSetMeshData(const void* verts, const float* uvs, uint32_t coun
 extern void XrTileSetLights(int amount, const float* data, float sx, float sy, float sz,
 	float ar, float ag, float ab, int tonemapper, float exposure, float gamma);
 extern void XrTileSetDefaultEmissive(float v); // S38
+extern size_t XrTileMeshBufferBytes(); // S101c: memory census
+static inline size_t s_mbufBytesShared() { return XrTileMeshBufferBytes(); }
 
 struct QueuedDraw {
 	std::vector<MeshRasterVertex> verts;
@@ -85,13 +87,26 @@ struct QueuedDraw {
 	uint32_t cookie = 0;    // S50: stable per-content cache cookie (backend VBO cache)
 };
 
-// S78: the S77 set_item_scale side channel was REMOVED. It applied the
+// S103: the S77 set_item_scale side channel was REMOVED. It applied the
 // item's keyframed scale AFTER the CPU world bake (final world frame,
 // post-all-rotations) with MI-axis-order components on Y-up columns, and
 // the state leaked into every draw queued after an item in the same frame.
 // The scale now flows inside matrix_render (exe-side matrix_build T*R*S
 // fix) and travels through the normal set_matrix path.
 static int frameIndexTotal = 0;
+
+// S103: GL-name lastUsed stamps for the safe texture GC (see end_frame).
+// The old S82 refcount delete killed LIVE textures (all-black frames);
+// the GC below deletes only names that have not been bound for >2 frames.
+static std::unordered_map<uint32_t, uint32_t> s_texLastUsed;
+// S103: these were function-locals in xr_bridge_tex - file scope now so the
+// end_frame GC can clear the dedupe state of deleted names.
+static std::unordered_map<uint64_t, uint64_t> s_keyHash;   // key -> content hash
+static std::unordered_map<uint64_t, uint64_t> s_hashOwner; // hash -> first key
+static std::unordered_map<uint64_t, uint64_t> s_hashRefs;  // hash -> key refcount
+static inline void XrTexTouch(uint32_t glName) {
+	if (glName) s_texLastUsed[glName] = (uint32_t)frameIndexTotal;
+}
 static int s34DumpFrame = -1; // S34: compact per-draw dump gate (env)
 // S56t: current EXPORT frame index (end_frame param), readable from the
 // draw-submission path (which only sees frameIndexTotal).
@@ -498,6 +513,7 @@ struct XrMeshCacheEntry {
 	std::vector<uint32_t> idx;
 	std::vector<float> uvs;
 	uint32_t cookie = 0;
+	uint32_t lastFrame = 0; // S101: frame stamp - entries not touched this frame are evicted (S101)
 };
 static std::unordered_map<uint64_t, std::shared_ptr<XrMeshCacheEntry>> s_meshCache;
 static uint32_t s_meshCookieSeq = 0;
@@ -605,6 +621,7 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 			q.idx = hit->idx;
 			q.uvs = hit->uvs;
 			q.cookie = hit->cookie;
+			hit->lastFrame = (uint32_t)frameIndexTotal; // S101: touch
 			s_meshCacheHits++;
 		}
 	}
@@ -686,6 +703,7 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 	const bool whiteBind = !s_tex.count(s_curTexId);
 	if (whiteBind) s_statWhiteBinds++; else s_statRealBinds++;
 	q.texId = (whiteBind ? 1 : s_tex[s_curTexId]);
+	s_texLastUsed[q.texId] = (uint32_t)frameIndexTotal; // S103: touch at bind
 	// S56k DIAG (XFAWA_FORCE_WHITE=1): force the white fallback on small
 	// meshes - decides "texture kills the fragments" vs "draw never runs"
 	// for the invisible eyeball/iris shapes.
@@ -969,12 +987,13 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 			auto e = std::make_shared<XrMeshCacheEntry>();
 			e->verts = q.verts; e->idx = q.idx; e->uvs = q.uvs;
 			e->cookie = ++s_meshCookieSeq;
+			e->lastFrame = (uint32_t)frameIndexTotal; // S101: touch on create
 			s_meshCache[hsh] = e;
 			q.cookie = e->cookie;
 			s_meshCacheMisses++;
-			// S82 REVERTED: the CPU byte budget cleared the whole cache on
-			// overflow (all cookies orphaned, full VBO re-upload storm).
-			// Back to the S81 immortal cache.
+			// S101: the S82 byte-budget clear was replaced by per-frame
+			// lastFrame eviction (end_frame) - static meshes are touched
+			// every frame and survive; one-frame animated entries die.
 		}
 	}
 	// S4 debug: log the first mesh's first 4 UV pairs + texture key per frame.
@@ -1246,9 +1265,7 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	const size_t byteCount = (size_t)w * h * 4;
 	uint64_t hsh = 1469598103934665603ULL;
 	for (size_t i = 0; i < byteCount; i++) { hsh ^= rgba[i]; hsh *= 1099511628211ULL; }
-	static std::unordered_map<uint64_t, uint64_t> s_keyHash;   // key -> content hash
-	static std::unordered_map<uint64_t, uint64_t> s_hashOwner; // hash -> first key
-	static std::unordered_map<uint64_t, uint64_t> s_hashRefs;  // S82: hash -> key refcount (alias-aware deletes)
+	// S103: s_keyHash/s_hashOwner/s_hashRefs are file-scope now (see end_frame GC).
 	auto kh = s_keyHash.find(id);
 	if (kh != s_keyHash.end()) {
 		if (kh->second == hsh) return 1; // same key, same content - GL already correct
@@ -1258,17 +1275,20 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 		// (all-black frames). Back to the S81 behavior - the old GL name
 		// leaks (small, VRAM-budget bounded) but the render is correct.
 		GLuint nt = 0; glGenTextures(1, &nt); s_tex[id] = nt; kh->second = hsh;
+		XrTexTouch(nt); // S103
 	} else {
 		s_keyHash[id] = hsh;
 		auto hr = s_hashRefs.find(hsh);
 		auto ho = s_hashOwner.find(hsh);
 		if (ho != s_hashOwner.end() && s_tex.count(ho->second)) {
 			s_tex[id] = s_tex[ho->second]; // alias identical content
+			XrTexTouch(s_tex[id]); // S103
 			if (hr != s_hashRefs.end()) hr->second++;
 			else s_hashRefs[hsh] = 2; // owner key + this alias
 			return 1;
 		}
 		GLuint nt = 0; glGenTextures(1, &nt); s_tex[id] = nt;
+		XrTexTouch(nt); // S103
 		s_hashRefs[hsh] = 1;
 	}
 	s_hashOwner[hsh] = id;
@@ -1318,8 +1338,15 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	static int sTexNearest = -1;
 	if (sTexNearest < 0) { const char* e = getenv("XFAWA_TEX_NEAREST"); sTexNearest = (e && atoi(e) == 1) ? 1 : 0; }
 	const bool bigTex = (w > 256 || h > 256);
+	// S104: the user's distance clue - "stripes appear only at distance, never
+	// close". The S90g split gave the small pixel-art textures MIN=GL_NEAREST
+	// with NO mipmap chain: distant small textures point-sample the texel grid
+	// against the pixel grid = the moire stripes (native minifies through
+	// mipmaps and never moires). MIN = trilinear for ALL textures now (the
+	// smooth minification); MAG keeps NEAREST for the small pixel-art so the
+	// close-range crispness the user demanded is untouched.
 	const GLint magFilt = bigTex ? GL_LINEAR : (sTexNearest ? GL_NEAREST : GL_LINEAR);
-	const GLint minFilt = bigTex ? GL_LINEAR_MIPMAP_LINEAR : (sTexNearest ? GL_NEAREST : GL_LINEAR);
+	const GLint minFilt = GL_LINEAR_MIPMAP_LINEAR;
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilt);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilt);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -1331,17 +1358,29 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	// left the mipmap MIN filter sampling an INCOMPLETE texture). Each
 	// level = the 2x2 box average of the previous. The minification then
 	// samples the averaged chain instead of aliasing the 4096px atlas
-	// (the distant eye stripes). The small pixel-art textures skip the
-	// chain (point sampling ignores mips).
-	if (bigTex)
+	// (the distant eye stripes). S104: the chain is built for ALL textures
+	// (the small pixel-art included - their distant moire was the bug).
 	{
+		// S104b: the chain WITHOUT the full-size source copy and WITHOUT
+		// per-upload heap churn. The old code copied the ENTIRE texture into
+		// `prev` (4MB for a 1024-surface) + a fresh vector per level, per
+		// upload - the intro's ~5 re-uploads/frame meant ~20MB/frame of
+		// transient allocations = the heap-fragmentation high-water mark
+		// (the +2GB commit in the first 2 minutes, never returned). Level 1
+		// now reads the source `rgba` directly; the single persistent scratch
+		// pair alternates as the src/dst of the geometric levels.
 		int lw = w, lh = h, level = 1;
-		std::vector<uint8_t> prev(rgba, rgba + (size_t)w * h * 4);
+		const uint8_t* prevData = rgba;
+		static std::vector<uint8_t> scratchA, scratchB;
 		while (lw > 1 || lh > 1)
 		{
 			const int nw = lw > 1 ? lw / 2 : 1;
 			const int nh = lh > 1 ? lh / 2 : 1;
-			std::vector<uint8_t> next((size_t)nw * nh * 4);
+			// S105b note: the chain must run to 1x1 - a partial chain is an
+			// INCOMPLETE texture under mipmap filtering (samples black), and
+			// the deep levels hold ~0.07MB total (nothing worth capping).
+			std::vector<uint8_t>& next = (level & 1) ? scratchA : scratchB;
+			if ((int)next.size() < (int)((size_t)nw * nh * 4)) next.resize((size_t)nw * nh * 4);
 			for (int y = 0; y < nh; y++)
 				for (int x = 0; x < nw; x++)
 					for (int c = 0; c < 4; c++)
@@ -1352,12 +1391,12 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 							{
 								const int sy = (y * 2 + dy) < lh ? (y * 2 + dy) : lh - 1;
 								const int sx = (x * 2 + dx) < lw ? (x * 2 + dx) : lw - 1;
-								sum += prev[((size_t)sy * lw + sx) * 4 + c];
+								sum += prevData[((size_t)sy * lw + sx) * 4 + c];
 							}
 						next[((size_t)y * nw + x) * 4 + c] = (uint8_t)(sum / 4);
 					}
 			glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, nw, nh, 0, GL_RGBA, GL_UNSIGNED_BYTE, next.data());
-			prev.swap(next);
+			prevData = next.data();
 			lw = nw; lh = nh; level++;
 		}
 	}
@@ -1875,6 +1914,120 @@ XRB_API int xr_bridge_end_frame(int frameIndex)
 {
 	if (!s_backend || !s_hasCam) return 0;
 	s_exportFrame = frameIndex;
+	// S101: evict mesh-conversion cache entries not touched this frame. The
+	// cache key includes the full 16-float world matrix, so every ANIMATED
+	// draw produced a fresh immortal entry per frame (~1-10KB CPU each,
+	// ~13MB/s at 30fps on this scene) - the near-blue-screen growth. Static
+	// meshes are touched every frame and survive; one-frame animated entries
+	// die here. (The S82 full clear was reverted because it orphaned every
+	// cookie = full VBO re-upload storm; per-frame lastFrame eviction keeps
+	// the working set's cookies stable.)
+	{
+		const uint32_t cur = (uint32_t)frameIndexTotal;
+		size_t evicted = 0;
+		for (auto it = s_meshCache.begin(); it != s_meshCache.end(); ) {
+			if (it->second->lastFrame != cur) { it = s_meshCache.erase(it); evicted++; }
+			else ++it;
+		}
+		static int sEvLog = 0;
+		if (evicted > 0 && sEvLog < 8) {
+			sEvLog++;
+			char dbg[160];
+			snprintf(dbg, sizeof(dbg), "S101 meshCache evict=%zu kept=%zu frame=%d\r\n",
+				evicted, s_meshCache.size(), frameIndexTotal);
+			char lp[MAX_PATH]; snprintf(lp, sizeof(lp), "%s\\xr_bridge_log.txt", s_outDir.c_str());
+			FILE* lf = fopen(lp, "ab"); if (lf) { fputs(dbg, lf); fclose(lf); }
+		}
+	}
+	// S103: GL-name GC. Content-changing runtime textures (the pupil sheet /
+	// text surfaces repainted per frame) used to leak one GL name per repaint
+	// forever on the shared-memory GPU - the "old GL name leaks" note. Delete
+	// only names not bound for >2 frames (the S82 refcount delete killed LIVE
+	// textures = all-black frames; this stamps at bind + upload and keeps a
+	// 2-frame grace, so live names are never touched). The dedupe state for
+	// deleted keys is cleared so a later registration re-uploads cleanly.
+	{
+		const uint32_t cur = (uint32_t)frameIndexTotal;
+		size_t freed = 0;
+		for (auto it = s_texLastUsed.begin(); it != s_texLastUsed.end(); ) {
+			if (it->second + 2 < cur) {
+				const uint32_t name = it->first;
+				if (name != 1) { // the white fallback is permanent
+					glDeleteTextures(1, &name);
+					freed++;
+					std::vector<uint64_t> deadKeys;
+					for (auto k = s_tex.begin(); k != s_tex.end(); ) {
+						if (k->second == name) { deadKeys.push_back(k->first); k = s_tex.erase(k); }
+						else ++k;
+					}
+					for (uint64_t dk : deadKeys) {
+						s_keyHash.erase(dk);
+						for (auto o = s_hashOwner.begin(); o != s_hashOwner.end(); ) {
+							if (o->second == dk) o = s_hashOwner.erase(o); else ++o;
+						}
+					}
+				}
+				it = s_texLastUsed.erase(it);
+			} else {
+				++it;
+			}
+		}
+		static int sGcLog = 0;
+		if (freed > 0 && sGcLog < 12) {
+			sGcLog++;
+			char dbg[128];
+			snprintf(dbg, sizeof(dbg), "S103 texGC freed=%zu s_tex=%zu f=%d\r\n", freed, s_tex.size(), frameIndexTotal);
+			char lp[MAX_PATH]; snprintf(lp, sizeof(lp), "%s\\xr_bridge_log.txt", s_outDir.c_str());
+			FILE* lf = fopen(lp, "ab"); if (lf) { fputs(dbg, lf); fclose(lf); }
+		}
+	}
+	// S101c: memory census - every 30 frames, print the PROCESS footprint
+	// (working set / commit) next to the bridge's own holders. One run of
+	// this answers "who eats the RAM": if ws/commit climb while the bridge's
+	// own numbers stay flat, the eater is the exe side (MI main thread); if
+	// they track the bridge's numbers, it is the bridge.
+	if (frameIndexTotal % 30 == 0) {
+		size_t meshCacheBytes = 0;
+		for (auto& kv : s_meshCache)
+			meshCacheBytes += kv.second->verts.size() * sizeof(MeshRasterVertex)
+				+ kv.second->idx.size() * 4 + kv.second->uvs.size() * 4
+				+ sizeof(XrMeshCacheEntry);
+		size_t diagBytes = 0;
+		for (auto& kv : s_diagTexData) diagBytes += kv.second.size();
+		// NOTE: psapi.h is NOT included - its "#define GetPerformanceInfo
+		// K32GetPerformanceInfo" macro renames IRenderBackend::
+		// GetPerformanceInfo and breaks the link. S103d FIX: this build's
+		// K32GetProcessMemoryInfo REJECTS the 64-byte PROCESS_MEMORY_COUNTERS
+		// with ERROR_INSUFFICIENT_BUFFER (122) and requires the EX form
+		// (72 bytes, +PrivateUsage) - verified via P/Invoke (cb=64 -> FALSE/122,
+		// cb=72 -> TRUE). The EX layout is declared inline and the census now
+		// carries the real per-process numbers.
+		typedef struct _XRPMCE {
+			DWORD cb; DWORD PageFaultCount; SIZE_T PeakWorkingSetSize; SIZE_T WorkingSetSize;
+			SIZE_T QuotaPeakPagedPoolUsage; SIZE_T QuotaPagedPoolUsage; SIZE_T QuotaPeakNonPagedPoolUsage;
+			SIZE_T PagefileUsage; SIZE_T PeakPagefileUsage; SIZE_T PrivateUsage;
+		} XRPMCE;
+		XRPMCE pmc = {}; pmc.cb = (DWORD)sizeof(pmc);
+		unsigned long long ws = 0, commit = 0, priv = 0;
+		typedef BOOL (WINAPI *PFN_GPMI)(HANDLE, XRPMCE*, DWORD);
+		static PFN_GPMI gpmi = nullptr;
+		if (!gpmi) gpmi = (PFN_GPMI)GetProcAddress(GetModuleHandleA("kernel32.dll"), "K32GetProcessMemoryInfo");
+		if (gpmi && gpmi(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+			ws = (unsigned long long)pmc.WorkingSetSize;
+			commit = (unsigned long long)pmc.PagefileUsage;
+			priv = (unsigned long long)pmc.PrivateUsage;
+		}
+		MEMORYSTATUSEX ms = {}; ms.dwLength = sizeof(ms);
+		GlobalMemoryStatusEx(&ms);
+		char dbg[260];
+		snprintf(dbg, sizeof(dbg),
+			"MEMCENSUS f=%d ws=%.0fmb commit=%.0fmb priv=%.0fmb sysAvail=%.0fmb sysTotal=%.0fmb | bridge: meshCache=%zu (%zu entries) vbo=%.1fmb diag=%.1fmb\r\n",
+			frameIndexTotal, ws / 1048576.0, commit / 1048576.0, priv / 1048576.0,
+			ms.ullAvailPhys / 1048576.0, ms.ullTotalPhys / 1048576.0,
+			meshCacheBytes, s_meshCache.size(), s_mbufBytesShared() / 1048576.0, diagBytes / 1048576.0);
+		char lp[MAX_PATH]; snprintf(lp, sizeof(lp), "%s\\xr_bridge_log.txt", s_outDir.c_str());
+		FILE* lf = fopen(lp, "ab"); if (lf) { fputs(dbg, lf); fclose(lf); }
+	}
 	// S90g: polygon offset - the coplanar eye layers (the eyeball / pupil /
 	// eyelid, ~0.001 apart) fought at the depth-buffer quantum at the
 	// wide-shot distances: the stipple/hatch over the eyes survived every
