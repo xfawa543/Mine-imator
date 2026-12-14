@@ -178,7 +178,16 @@ namespace CppProject
 		{
 			ArrType& arr = ref.Arr();
 			VecType sca = Matrix(arr).GetScale();
-			if (fabs(sca.x) > 0.001 && fabs(sca.y) > 0.001 && fabs(sca.z) > 0.001)
+			// S107: the S90 near-zero guard (fabs > 0.001) survived the S90
+			// REVERT in this ARRAY variant only - it skipped the scale
+			// removal whenever any axis was <= 0.001, and the eyelid
+			// (SCA_Y=0.0001) hit it every blink frame: the matrix kept its
+			// scale = the scrambled models at 350-450+. The glMat variant
+			// above was already restored to the native guard in the S90
+			// revert - this one matches it now (native divides by 0.0001
+			// too; only an exact-zero PRODUCT skips, which also avoids the
+			// /0 NaN the guard was originally chasing).
+			if ((sca.x * sca.y * sca.z) > 0)
 			{
 				arr[0] /= sca.x;
 				arr[1] /= sca.x;
