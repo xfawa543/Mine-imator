@@ -74,6 +74,7 @@ namespace CppProject
 		// (defined in XrBridgeLoader.cpp; optional in older dlls).
 		extern RealType lib_xr_bridge_set_draw_colors_ext(RealType rgbAdd, RealType rgbSub, RealType hsbAdd, RealType hsbSub, RealType hsbMul);
 		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
+		extern RealType lib_xr_bridge_set_bloom(RealType enabled, RealType threshold, RealType intensity, RealType radius, RealType ratio, RealType blendColor, RealType bladeAmount, RealType bladeAngle);
 		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
 		// S100: per-draw blend factors (native blend_mode parity; optional).
 		extern RealType lib_xr_bridge_set_draw_blend(RealType src, RealType dst);
@@ -161,6 +162,18 @@ namespace CppProject
 			RealType ovPct = camColors ? RealType(camv.Value(e_value_MIX_PERCENT)) : RealType(0);
 			RealType ovCol = camColors ? RealType(camv.Value(e_value_MIX_COLOR)) : RealType(0);
 			lib_xr_bridge_set_overlay(ovCol, ovPct);
+			// Native render_start's render_camera_bloom condition. Bloom itself
+			// runs in the DLL after object glow, before the frame is encoded.
+			const RealType bloomEnabled = (global::render_effects > 0 &&
+				RealType(camv.Value(e_value_CAM_BLOOM)) > 0 && !(global::render_pass > 0));
+			lib_xr_bridge_set_bloom(bloomEnabled,
+				camv.Value(e_value_CAM_BLOOM_THRESHOLD),
+				camv.Value(e_value_CAM_BLOOM_INTENSITY),
+				camv.Value(e_value_CAM_BLOOM_RADIUS),
+				camv.Value(e_value_CAM_BLOOM_RATIO),
+				camv.Value(e_value_CAM_BLOOM_BLEND),
+				camv.Value(e_value_CAM_BLADE_AMOUNT),
+				camv.Value(e_value_CAM_BLADE_ANGLE));
 		}
 		for (IntType i = IntType(0); i < ds_list_size(global::render_list); i++)
 		{
