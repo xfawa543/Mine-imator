@@ -96,11 +96,13 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	typedef void (*XrSetColorsExtFn)(double, double, double, double, double);
 	typedef void (*XrSetOverlayFn)(double, double);
 	typedef void (*XrBloomFn)(double, double, double, double, double, double, double, double);
+	typedef void (*XrGrainVignetteFn)(double, double, double, double, double, double, double, double, double, double);
 	typedef void (*XrSetCullFn)(double);
 	typedef void (*XrSetBlendFn)(double, double); // S100: per-draw blend factors
 	static XrSetColorsExtFn s_setColorsExt = nullptr;
 	static XrSetOverlayFn s_setOverlay = nullptr;
 	static XrBloomFn s_setBloom = nullptr;
+	static XrGrainVignetteFn s_setGrainVignette = nullptr;
 	static XrSetCullFn s_setDrawCull = nullptr;
 	static XrSetBlendFn s_setDrawBlend = nullptr; // S100: optional (older dlls)
 	static int s_frameIndex = 0;
@@ -144,6 +146,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	s_setColorsExt = (XrSetColorsExtFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_colors_ext");
 	s_setOverlay = (XrSetOverlayFn)GetProcAddress(s_bridge, "xr_bridge_set_overlay");
 	s_setBloom = (XrBloomFn)GetProcAddress(s_bridge, "xr_bridge_set_bloom");
+	s_setGrainVignette = (XrGrainVignetteFn)GetProcAddress(s_bridge, "xr_bridge_set_grain_vignette");
 	s_setDrawCull = (XrSetCullFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_cull");
 	// S100: optional - absent in older dlls
 	s_setDrawBlend = (XrSetBlendFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_blend");
@@ -586,6 +589,24 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			s_setBloom((double)enabled, (double)threshold, (double)intensity,
 				(double)radius, (double)ratio, (double)blendColor,
 				(double)bladeAmount, (double)bladeAngle);
+			return 1;
+		}
+		return 0;
+	}
+
+	// Camera Grain + Vignette (native render_high_grain/render_high_vignette).
+	// Applied after Bloom at final output resolution. Optional in older DLLs.
+	RealType lib_xr_bridge_set_grain_vignette(RealType grainEnabled,
+		RealType grainStrength, RealType grainSaturation, RealType grainSize,
+		RealType grainTime, RealType vignetteEnabled, RealType vignetteRadius,
+		RealType vignetteSoftness, RealType vignetteStrength, RealType vignetteColor)
+	{
+		if (s_setGrainVignette)
+		{
+			s_setGrainVignette((double)grainEnabled, (double)grainStrength,
+				(double)grainSaturation, (double)grainSize, (double)grainTime,
+				(double)vignetteEnabled, (double)vignetteRadius,
+				(double)vignetteSoftness, (double)vignetteStrength, (double)vignetteColor);
 			return 1;
 		}
 		return 0;

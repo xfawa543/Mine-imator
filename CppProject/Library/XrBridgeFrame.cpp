@@ -75,6 +75,7 @@ namespace CppProject
 		extern RealType lib_xr_bridge_set_draw_colors_ext(RealType rgbAdd, RealType rgbSub, RealType hsbAdd, RealType hsbSub, RealType hsbMul);
 		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
 		extern RealType lib_xr_bridge_set_bloom(RealType enabled, RealType threshold, RealType intensity, RealType radius, RealType ratio, RealType blendColor, RealType bladeAmount, RealType bladeAngle);
+		extern RealType lib_xr_bridge_set_grain_vignette(RealType grainEnabled, RealType grainStrength, RealType grainSaturation, RealType grainSize, RealType grainTime, RealType vignetteEnabled, RealType vignetteRadius, RealType vignetteSoftness, RealType vignetteStrength, RealType vignetteColor);
 		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
 		// S100: per-draw blend factors (native blend_mode parity; optional).
 		extern RealType lib_xr_bridge_set_draw_blend(RealType src, RealType dst);
@@ -167,6 +168,22 @@ namespace CppProject
 				camv.Value(e_value_CAM_BLOOM_BLEND),
 				camv.Value(e_value_CAM_BLADE_AMOUNT),
 				camv.Value(e_value_CAM_BLADE_ANGLE));
+			// Native post order continues with Grain, then Vignette. The seed is
+			// background_time exactly as in render_high_grain.
+			const RealType grainEnabled = (global::render_effects > 0 &&
+				RealType(camv.Value(e_value_CAM_GRAIN)) > 0 && !(global::render_pass > 0));
+			const RealType vignetteEnabled = (global::render_effects > 0 &&
+				RealType(camv.Value(e_value_CAM_VIGNETTE)) > 0 && !(global::render_pass > 0));
+			lib_xr_bridge_set_grain_vignette(grainEnabled,
+				camv.Value(e_value_CAM_GRAIN_STRENGTH),
+				camv.Value(e_value_CAM_GRAIN_SATURATION),
+				camv.Value(e_value_CAM_GRAIN_SIZE),
+				global::_app->background_time,
+				vignetteEnabled,
+				camv.Value(e_value_CAM_VIGNETTE_RADIUS),
+				camv.Value(e_value_CAM_VIGNETTE_SOFTNESS),
+				camv.Value(e_value_CAM_VIGNETTE_STRENGTH),
+				camv.Value(e_value_CAM_VIGNETTE_COLOR));
 		}
 		for (IntType i = IntType(0); i < ds_list_size(global::render_list); i++)
 		{
