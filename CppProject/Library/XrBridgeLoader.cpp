@@ -96,12 +96,14 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	typedef void (*XrSetColorsExtFn)(double, double, double, double, double);
 	typedef void (*XrSetOverlayFn)(double, double);
 	typedef void (*XrBloomFn)(double, double, double, double, double, double, double, double);
+	typedef void (*XrCAFn)(double, double, double, double, double, double);
 	typedef void (*XrGrainVignetteFn)(double, double, double, double, double, double, double, double, double, double);
 	typedef void (*XrSetCullFn)(double);
 	typedef void (*XrSetBlendFn)(double, double); // S100: per-draw blend factors
 	static XrSetColorsExtFn s_setColorsExt = nullptr;
 	static XrSetOverlayFn s_setOverlay = nullptr;
 	static XrBloomFn s_setBloom = nullptr;
+	static XrCAFn s_setCA = nullptr;
 	static XrGrainVignetteFn s_setGrainVignette = nullptr;
 	static XrSetCullFn s_setDrawCull = nullptr;
 	static XrSetBlendFn s_setDrawBlend = nullptr; // S100: optional (older dlls)
@@ -146,6 +148,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	s_setColorsExt = (XrSetColorsExtFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_colors_ext");
 	s_setOverlay = (XrSetOverlayFn)GetProcAddress(s_bridge, "xr_bridge_set_overlay");
 	s_setBloom = (XrBloomFn)GetProcAddress(s_bridge, "xr_bridge_set_bloom");
+	s_setCA = (XrCAFn)GetProcAddress(s_bridge, "xr_bridge_set_ca");
 	s_setGrainVignette = (XrGrainVignetteFn)GetProcAddress(s_bridge, "xr_bridge_set_grain_vignette");
 	s_setDrawCull = (XrSetCullFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_cull");
 	// S100: optional - absent in older dlls
@@ -589,6 +592,19 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			s_setBloom((double)enabled, (double)threshold, (double)intensity,
 				(double)radius, (double)ratio, (double)blendColor,
 				(double)bladeAmount, (double)bladeAngle);
+			return 1;
+		}
+		return 0;
+	}
+
+	// Camera chromatic aberration (native shader_ca), between Bloom and Grain.
+	RealType lib_xr_bridge_set_ca(RealType enabled, RealType blurAmount,
+		RealType distortChannels, RealType redOffset, RealType greenOffset, RealType blueOffset)
+	{
+		if (s_setCA)
+		{
+			s_setCA((double)enabled, (double)blurAmount, (double)distortChannels,
+				(double)redOffset, (double)greenOffset, (double)blueOffset);
 			return 1;
 		}
 		return 0;
