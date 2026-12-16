@@ -8144,6 +8144,7 @@ namespace CppProject
 	RealType xr_auto_export_startup(ScopeAny self);
 	RealType xr_auto_export_tick();
 	RealType xr_bridge_frame(ScopeAny self);
+	RealType xr_bridge_finish(BoolType frameEncoded);
 	// S78: the bridge helper functions are internal to Library/XrBridgeFrame.cpp
 	// (static, internal linkage) - the global declarations and script
 	// registrations were removed with the GML freeze. Re-check this block

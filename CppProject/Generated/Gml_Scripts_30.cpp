@@ -823,6 +823,10 @@ namespace CppProject
 				// Re-insert this call after any full CppGen regen - the
 				// 2026.11.30 11:15 regen silently dropped it (trap #4).
 				xr_bridge_frame(self);
+				// S116: a close-requested export must be finalized before the
+				// native fallback or movie_frame can touch the released encoder.
+				if (xr_bridge_finish(false))
+					return IntType(0);
 				xr_bridge_takeover = (sVar(xr_bridge_did_render) > 0 && sStr(exportmovie_format) != /*"png"*/ STR(64) && sReal(exportmovie_frame) > IntType(0));
 				sBool(xr_bridge_takeover_active) = xr_bridge_takeover;
 			}
@@ -902,6 +906,10 @@ namespace CppProject
 					return IntType(0);
 				}
 				xr_export_probe();
+				// S116: end_frame only stages pixels. Stop only after the
+				// encoder has consumed them, then leave before another frame.
+				if (xr_bridge_finish(true))
+					return IntType(0);
 			}
 			
 			sReal(exportmovie_frame)++;

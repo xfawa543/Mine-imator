@@ -94,19 +94,12 @@ namespace CppProject
 			lib_xr_bridge_auto_tex();
 		}
 		BoolType profOn = (environment_get_variable("XR_FRAME_PROF") == "1");
-		// S86b: the window was closed mid-export - run the normal
-		// export_done_movie path NOW (the frame is skipped), then re-close
-		// the window deferred via the event loop (the movie is finalized,
-		// the close passes through the normal teardown).
+		// S116: leave finalization to xr_bridge_finish(), called by
+		// export_update before it can encode another frame. Finalizing here
+		// freed videoCodecContext while export_update still called movie_frame.
 		if (s_xrCloseFinalize)
 		{
-			s_xrCloseFinalize = false;
-			log({ "==============================================" });
-			log({ "检测到导出期间关闭窗口(第 " + string(s_gmlFrame) + " 帧),正在中断导出。" });
-			log({ "MP4 已正常收尾(编码器已写入文件尾),文件可直接播放。" });
-			log({ "==============================================" });
-			movie_done();
-			PostQuitMessage(0);
+			global::_app->xr_bridge_did_render = false;
 			return IntType(0);
 		}
 		IntType pt = IntType(0);
@@ -894,12 +887,28 @@ namespace CppProject
 				s_profEnd = IntType(0);
 			}
 		}
-		// S86: XR_AUTO_STOP = clean early export finish. At this frame the
-		// encoder is finalized directly (movie_done) and the process quits -
-		// the full export_done_movie path runs render_free() FIRST, which
-		// suspends the D3D device and crashed (SetBlendingFuncs) BEFORE the
-		// encoder trailer was written (the S87 f459 crash, no mp4). Runs
-		// AFTER end_frame, so the stopped frame is already in the encoder.
+		return global::_app->xr_bridge_did_render;
+	}
+
+	// S116: finalize at explicit safe points in export_update. A close is
+	// handled before another frame is encoded; XR_AUTO_STOP is handled only
+	// after movie_frame has consumed the pixels produced by end_frame above.
+	// Keep bypassing export_done_movie: its render_free() suspends D3D first.
+	RealType xr_bridge_finish(BoolType frameEncoded)
+	{
+		if (s_xrCloseFinalize)
+		{
+			s_xrCloseFinalize = false;
+			log({ "==============================================" });
+			log({ "检测到导出期间关闭窗口(第 " + string(s_gmlFrame) + " 帧),正在中断导出。" });
+			log({ "MP4 已正常收尾(编码器已写入文件尾),文件可直接播放。" });
+			log({ "==============================================" });
+			movie_done();
+			PostQuitMessage(0);
+			return IntType(1);
+		}
+
+		if (frameEncoded)
 		{
 			static RealType s_autoStop = -RealType(1);
 			if (s_autoStop < RealType(0))
@@ -915,10 +924,10 @@ namespace CppProject
 				log({ "==============================================" });
 				movie_done();
 				PostQuitMessage(0);
-				return IntType(0);
+				return IntType(1);
 			}
 		}
-		return global::_app->xr_bridge_did_render;
+		return IntType(0);
 	}
 
 	// S52c: O(1) shape matrix lookup (GML xr_bridge_shape_matrix_at).
