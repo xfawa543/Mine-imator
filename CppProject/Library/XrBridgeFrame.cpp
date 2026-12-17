@@ -76,6 +76,8 @@ namespace CppProject
 		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
 		extern RealType lib_xr_bridge_set_bloom(RealType enabled, RealType threshold, RealType intensity, RealType radius, RealType ratio, RealType blendColor, RealType bladeAmount, RealType bladeAngle);
 		extern RealType lib_xr_bridge_set_ca(RealType enabled, RealType blurAmount, RealType distortChannels, RealType redOffset, RealType greenOffset, RealType blueOffset);
+		extern RealType lib_xr_bridge_set_lens_dirt(RealType enabled, RealType radius,
+			RealType intensity, RealType power, RealType texSprite);
 		extern RealType lib_xr_bridge_set_dof(RealType enabled, RealType depth, RealType range,
 			RealType fadeSize, RealType blurSize, RealType blurRatio, RealType bias,
 			RealType threshold, RealType gain, RealType fringe, RealType angleRed,
@@ -200,6 +202,18 @@ namespace CppProject
 				camv.Value(e_value_CAM_BLADE_ANGLE),
 				1.0,
 				global::_app->project_render_distance);
+			{
+				const VarType lensTexObj = camv.Value(e_value_TEXTURE_OBJ);
+				const RealType lensEnabled = (global::render_effects > 0 &&
+					RealType(camv.Value(e_value_CAM_LENS_DIRT)) > 0 &&
+					lensTexObj != null_ && !(global::render_pass > 0));
+				const RealType texSprite = lensEnabled > 0 ? idVar(lensTexObj, texture) : RealType(0);
+				lib_xr_bridge_set_lens_dirt(lensEnabled,
+					camv.Value(e_value_CAM_LENS_DIRT_RADIUS),
+					camv.Value(e_value_CAM_LENS_DIRT_INTENSITY),
+					camv.Value(e_value_CAM_LENS_DIRT_POWER),
+					texSprite);
+			}
 			const RealType caEnabled = (global::render_effects > 0 &&
 				RealType(camv.Value(e_value_CAM_CA)) > 0 && !(global::render_pass > 0));
 			lib_xr_bridge_set_ca(caEnabled,

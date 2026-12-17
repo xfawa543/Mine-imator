@@ -97,6 +97,8 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	typedef void (*XrSetOverlayFn)(double, double);
 	typedef void (*XrBloomFn)(double, double, double, double, double, double, double, double);
 	typedef void (*XrCAFn)(double, double, double, double, double, double);
+	typedef void (*XrLensDirtFn)(double, double, double, double, double, double,
+		double, double, double, const uint8_t*);
 	typedef void (*XrDofFn)(double, double, double, double, double, double, double,
 		double, double, double, double, double, double, double, double, double,
 		double, double, double, double);
@@ -109,6 +111,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	static XrSetOverlayFn s_setOverlay = nullptr;
 	static XrBloomFn s_setBloom = nullptr;
 	static XrCAFn s_setCA = nullptr;
+	static XrLensDirtFn s_setLensDirt = nullptr;
 	static XrDofFn s_setDof = nullptr;
 	static XrDistortFn s_setDistort = nullptr;
 	static XrCCFn s_setCC = nullptr;
@@ -157,6 +160,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	s_setOverlay = (XrSetOverlayFn)GetProcAddress(s_bridge, "xr_bridge_set_overlay");
 	s_setBloom = (XrBloomFn)GetProcAddress(s_bridge, "xr_bridge_set_bloom");
 	s_setCA = (XrCAFn)GetProcAddress(s_bridge, "xr_bridge_set_ca");
+	s_setLensDirt = (XrLensDirtFn)GetProcAddress(s_bridge, "xr_bridge_set_lens_dirt");
 	s_setDof = (XrDofFn)GetProcAddress(s_bridge, "xr_bridge_set_dof");
 	s_setDistort = (XrDistortFn)GetProcAddress(s_bridge, "xr_bridge_set_distort");
 	s_setCC = (XrCCFn)GetProcAddress(s_bridge, "xr_bridge_set_cc");
@@ -619,6 +623,33 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			return 1;
 		}
 		return 0;
+	}
+
+	// Camera lens dirt (native render_high_lens_dirt), after Bloom.
+	RealType lib_xr_bridge_set_lens_dirt(RealType enabled, RealType radius,
+		RealType intensity, RealType power, RealType texSprite)
+	{
+		(void)radius;
+		if (!s_setLensDirt)
+			return 0;
+		if (enabled <= 0.0)
+		{
+			s_setLensDirt(0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, nullptr);
+			return 0;
+		}
+		const IntType locId = (IntType)sprite_get_texture((IntType)texSprite, 0);
+		TexturePageLocation* loc = TexturePageLocation::Find(locId);
+		if (!loc || !loc->page || loc->page->image.isNull())
+		{
+			s_setLensDirt(0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, nullptr);
+			return 0;
+		}
+		const QImage& img = loc->page->image;
+		const UvRect& uv = loc->uvRect;
+		s_setLensDirt(1.0, (double)intensity, (double)power, (double)img.width(),
+			(double)img.height(), (double)uv.x, (double)uv.y, (double)uv.w, (double)uv.h,
+			(const uint8_t*)img.constBits());
+		return 1;
 	}
 
 	// Camera DOF (native render_high_dof), before Bloom.
