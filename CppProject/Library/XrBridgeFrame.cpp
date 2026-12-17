@@ -131,15 +131,34 @@ namespace CppProject
 		xr_bridge_register_textures(self);
 		if (profOn) { s_profReg += current_time() - pt; pt = current_time(); }
 
-		// Camera (GML L73-80).
+		// Camera (GML L73-80 + render_update_camera's Camera Shake).
 		if (global::_app->timeline_camera != null_)
 		{
+			VarType cam = global::_app->timeline_camera;
+			VarType camv = idVar(cam, value);
 			// tl.matrix is a VARIANT member (holding the 16-array) - idMat
 			// (GetMatRef) would FATAL "expected Matrix, actual: Variant".
 			// Pattern from the generated tl_update_matrix (Scripts68 L66).
-			MatrixType cm = array_copy_1d(idVar(global::_app->timeline_camera, matrix));
+			MatrixType cm = array_copy_1d(idVar(cam, matrix));
+			if (camv.Value(e_value_CAM_SHAKE) > 0)
+			{
+				// Keep native's Simplex inputs and shakemat * camera-matrix order.
+				// Mode 0 is rotational; mode 1 (this project's default) is positional.
+				const RealType shakeTime = (RealType)global::_app->timeline_marker / global::_app->project_tempo;
+				VecType shake = vec3(
+					simplex_lib({ shakeTime * camv.Value(e_value_CAM_SHAKE_SPEED_X) }) * camv.Value(e_value_CAM_SHAKE_STRENGTH_X),
+					simplex_lib({ shakeTime * camv.Value(e_value_CAM_SHAKE_SPEED_Y), IntType(1000) }) * camv.Value(e_value_CAM_SHAKE_STRENGTH_Y),
+					simplex_lib({ shakeTime * camv.Value(e_value_CAM_SHAKE_SPEED_Z), IntType(2000) }) * camv.Value(e_value_CAM_SHAKE_STRENGTH_Z));
+				MatrixType shakemat = camv.Value(e_value_CAM_SHAKE_MODE) > 0 ?
+					matrix_create(shake, vec3(IntType(0)), vec3(IntType(1))) :
+					matrix_create(vec3(IntType(0)), shake, vec3(IntType(1)));
+				cm = matrix_multiply(shakemat, cm);
+			}
+			VecType pos = point3D(cm.Value(MAT_X), cm.Value(MAT_Y), cm.Value(MAT_Z));
 			VecType to = point3D_mul_matrix(point3D(IntType(0), IntType(1), IntType(0)), cm);
-			lib_xr_bridge_begin_frame(max({ IntType(1), ObjType(obj_timeline, global::_app->timeline_camera)->value.Value(e_value_CAM_FOV) }), ObjType(obj_timeline, global::_app->timeline_camera)->world_pos.Value(X_), ObjType(obj_timeline, global::_app->timeline_camera)->world_pos.Value(Y_), ObjType(obj_timeline, global::_app->timeline_camera)->world_pos.Value(Z_), to.Real(X_), to.Real(Y_), to.Real(Z_), cm.Value(IntType(8)), cm.Value(IntType(9)), cm.Value(IntType(10)));
+			lib_xr_bridge_begin_frame(max({ IntType(1), camv.Value(e_value_CAM_FOV) }),
+				pos.Real(X_), pos.Real(Y_), pos.Real(Z_), to.Real(X_), to.Real(Y_), to.Real(Z_),
+				cm.Value(IntType(8)), cm.Value(IntType(9)), cm.Value(IntType(10)));
 		}
 		// S4t: native background (sky color + optional full-screen image).
 		lib_xr_bridge_set_bg(global::_app->background_sky_color);
