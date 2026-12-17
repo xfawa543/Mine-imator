@@ -76,6 +76,7 @@ namespace CppProject
 		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
 		extern RealType lib_xr_bridge_set_bloom(RealType enabled, RealType threshold, RealType intensity, RealType radius, RealType ratio, RealType blendColor, RealType bladeAmount, RealType bladeAngle);
 		extern RealType lib_xr_bridge_set_ca(RealType enabled, RealType blurAmount, RealType distortChannels, RealType redOffset, RealType greenOffset, RealType blueOffset);
+		extern RealType lib_xr_bridge_set_cc(RealType enabled, RealType contrast, RealType brightness, RealType saturation, RealType vibrance, RealType colorBurn);
 		extern RealType lib_xr_bridge_set_grain_vignette(RealType grainEnabled, RealType grainStrength, RealType grainSaturation, RealType grainSize, RealType grainTime, RealType vignetteEnabled, RealType vignetteRadius, RealType vignetteSoftness, RealType vignetteStrength, RealType vignetteColor);
 		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
 		// S100: per-draw blend factors (native blend_mode parity; optional).
@@ -178,6 +179,14 @@ namespace CppProject
 				camv.Value(e_value_CAM_CA_RED_OFFSET),
 				camv.Value(e_value_CAM_CA_GREEN_OFFSET),
 				camv.Value(e_value_CAM_CA_BLUE_OFFSET));
+			const RealType ccEnabled = (global::render_effects > 0 &&
+				RealType(camv.Value(e_value_CAM_COLOR_CORRECTION)) > 0 && !(global::render_pass > 0));
+			lib_xr_bridge_set_cc(ccEnabled,
+				camv.Value(e_value_CAM_CONTRAST),
+				camv.Value(e_value_CAM_BRIGHTNESS),
+				camv.Value(e_value_CAM_SATURATION),
+				camv.Value(e_value_CAM_VIBRANCE),
+				camv.Value(e_value_CAM_COLOR_BURN));
 			// The Grain seed is background_time exactly as in render_high_grain.
 			const RealType grainEnabled = (global::render_effects > 0 &&
 				RealType(camv.Value(e_value_CAM_GRAIN)) > 0 && !(global::render_pass > 0));
