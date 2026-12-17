@@ -8203,6 +8203,7 @@ namespace CppProject
 	RealType lib_xr_bridge_set_lights_app();
 	RealType lib_xr_bridge_set_bloom(RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType);
 	RealType lib_xr_bridge_set_ca(RealType, RealType, RealType, RealType, RealType, RealType);
+	RealType lib_xr_bridge_set_dof(RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType);
 	RealType lib_xr_bridge_set_distort(RealType, RealType, RealType, RealType);
 	RealType lib_xr_bridge_set_cc(RealType, RealType, RealType, RealType, RealType, RealType);
 	RealType lib_xr_bridge_set_grain_vignette(RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType, RealType);

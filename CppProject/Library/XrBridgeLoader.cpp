@@ -97,6 +97,9 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	typedef void (*XrSetOverlayFn)(double, double);
 	typedef void (*XrBloomFn)(double, double, double, double, double, double, double, double);
 	typedef void (*XrCAFn)(double, double, double, double, double, double);
+	typedef void (*XrDofFn)(double, double, double, double, double, double, double,
+		double, double, double, double, double, double, double, double, double,
+		double, double, double, double);
 	typedef void (*XrDistortFn)(double, double, double, double);
 	typedef void (*XrCCFn)(double, double, double, double, double, double);
 	typedef void (*XrGrainVignetteFn)(double, double, double, double, double, double, double, double, double, double);
@@ -106,6 +109,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	static XrSetOverlayFn s_setOverlay = nullptr;
 	static XrBloomFn s_setBloom = nullptr;
 	static XrCAFn s_setCA = nullptr;
+	static XrDofFn s_setDof = nullptr;
 	static XrDistortFn s_setDistort = nullptr;
 	static XrCCFn s_setCC = nullptr;
 	static XrGrainVignetteFn s_setGrainVignette = nullptr;
@@ -153,6 +157,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	s_setOverlay = (XrSetOverlayFn)GetProcAddress(s_bridge, "xr_bridge_set_overlay");
 	s_setBloom = (XrBloomFn)GetProcAddress(s_bridge, "xr_bridge_set_bloom");
 	s_setCA = (XrCAFn)GetProcAddress(s_bridge, "xr_bridge_set_ca");
+	s_setDof = (XrDofFn)GetProcAddress(s_bridge, "xr_bridge_set_dof");
 	s_setDistort = (XrDistortFn)GetProcAddress(s_bridge, "xr_bridge_set_distort");
 	s_setCC = (XrCCFn)GetProcAddress(s_bridge, "xr_bridge_set_cc");
 	s_setGrainVignette = (XrGrainVignetteFn)GetProcAddress(s_bridge, "xr_bridge_set_grain_vignette");
@@ -611,6 +616,27 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		{
 			s_setCA((double)enabled, (double)blurAmount, (double)distortChannels,
 				(double)redOffset, (double)greenOffset, (double)blueOffset);
+			return 1;
+		}
+		return 0;
+	}
+
+	// Camera DOF (native render_high_dof), before Bloom.
+	RealType lib_xr_bridge_set_dof(RealType enabled, RealType depth, RealType range,
+		RealType fadeSize, RealType blurSize, RealType blurRatio, RealType bias,
+		RealType threshold, RealType gain, RealType fringe, RealType angleRed,
+		RealType angleGreen, RealType angleBlue, RealType strengthRed,
+		RealType strengthGreen, RealType strengthBlue, RealType bladeAmount,
+		RealType bladeAngle, RealType nearPlane, RealType farPlane)
+	{
+		if (s_setDof)
+		{
+			s_setDof((double)enabled, (double)depth, (double)range, (double)fadeSize,
+				(double)blurSize, (double)blurRatio, (double)bias, (double)threshold,
+				(double)gain, (double)fringe, (double)angleRed, (double)angleGreen,
+				(double)angleBlue, (double)strengthRed, (double)strengthGreen,
+				(double)strengthBlue, (double)bladeAmount, (double)bladeAngle,
+				(double)nearPlane, (double)farPlane);
 			return 1;
 		}
 		return 0;

@@ -76,6 +76,12 @@ namespace CppProject
 		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
 		extern RealType lib_xr_bridge_set_bloom(RealType enabled, RealType threshold, RealType intensity, RealType radius, RealType ratio, RealType blendColor, RealType bladeAmount, RealType bladeAngle);
 		extern RealType lib_xr_bridge_set_ca(RealType enabled, RealType blurAmount, RealType distortChannels, RealType redOffset, RealType greenOffset, RealType blueOffset);
+		extern RealType lib_xr_bridge_set_dof(RealType enabled, RealType depth, RealType range,
+			RealType fadeSize, RealType blurSize, RealType blurRatio, RealType bias,
+			RealType threshold, RealType gain, RealType fringe, RealType angleRed,
+			RealType angleGreen, RealType angleBlue, RealType strengthRed,
+			RealType strengthGreen, RealType strengthBlue, RealType bladeAmount,
+			RealType bladeAngle, RealType nearPlane, RealType farPlane);
 		extern RealType lib_xr_bridge_set_distort(RealType enabled, RealType amount, RealType repeatImage, RealType zoomAmount);
 		extern RealType lib_xr_bridge_set_cc(RealType enabled, RealType contrast, RealType brightness, RealType saturation, RealType vibrance, RealType colorBurn);
 		extern RealType lib_xr_bridge_set_grain_vignette(RealType grainEnabled, RealType grainStrength, RealType grainSaturation, RealType grainSize, RealType grainTime, RealType vignetteEnabled, RealType vignetteRadius, RealType vignetteSoftness, RealType vignetteStrength, RealType vignetteColor);
@@ -171,7 +177,29 @@ namespace CppProject
 				camv.Value(e_value_CAM_BLOOM_BLEND),
 				camv.Value(e_value_CAM_BLADE_AMOUNT),
 				camv.Value(e_value_CAM_BLADE_ANGLE));
-			// Native post order: Bloom -> lens dirt -> CA -> Distort -> CC -> Grain -> Vignette.
+			// Native post order: DOF -> Bloom -> lens dirt -> CA -> Distort -> CC -> Grain -> Vignette.
+			const RealType dofEnabled = (global::render_effects > 0 &&
+				RealType(camv.Value(e_value_CAM_DOF)) > 0 && !(global::render_pass > 0));
+			lib_xr_bridge_set_dof(dofEnabled,
+				camv.Value(e_value_CAM_DOF_DEPTH),
+				camv.Value(e_value_CAM_DOF_RANGE),
+				camv.Value(e_value_CAM_DOF_FADE_SIZE),
+				camv.Value(e_value_CAM_DOF_BLUR_SIZE),
+				camv.Value(e_value_CAM_DOF_BLUR_RATIO),
+				camv.Value(e_value_CAM_DOF_BIAS),
+				camv.Value(e_value_CAM_DOF_THRESHOLD),
+				camv.Value(e_value_CAM_DOF_GAIN),
+				camv.Value(e_value_CAM_DOF_FRINGE),
+				camv.Value(e_value_CAM_DOF_FRINGE_ANGLE_RED),
+				camv.Value(e_value_CAM_DOF_FRINGE_ANGLE_GREEN),
+				camv.Value(e_value_CAM_DOF_FRINGE_ANGLE_BLUE),
+				camv.Value(e_value_CAM_DOF_FRINGE_RED),
+				camv.Value(e_value_CAM_DOF_FRINGE_GREEN),
+				camv.Value(e_value_CAM_DOF_FRINGE_BLUE),
+				camv.Value(e_value_CAM_BLADE_AMOUNT),
+				camv.Value(e_value_CAM_BLADE_ANGLE),
+				1.0,
+				global::_app->project_render_distance);
 			const RealType caEnabled = (global::render_effects > 0 &&
 				RealType(camv.Value(e_value_CAM_CA)) > 0 && !(global::render_pass > 0));
 			lib_xr_bridge_set_ca(caEnabled,
