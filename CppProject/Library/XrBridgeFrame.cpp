@@ -76,6 +76,7 @@ namespace CppProject
 		extern RealType lib_xr_bridge_set_overlay(RealType color, RealType percent);
 		extern RealType lib_xr_bridge_set_bloom(RealType enabled, RealType threshold, RealType intensity, RealType radius, RealType ratio, RealType blendColor, RealType bladeAmount, RealType bladeAngle);
 		extern RealType lib_xr_bridge_set_ca(RealType enabled, RealType blurAmount, RealType distortChannels, RealType redOffset, RealType greenOffset, RealType blueOffset);
+		extern RealType lib_xr_bridge_set_distort(RealType enabled, RealType amount, RealType repeatImage, RealType zoomAmount);
 		extern RealType lib_xr_bridge_set_cc(RealType enabled, RealType contrast, RealType brightness, RealType saturation, RealType vibrance, RealType colorBurn);
 		extern RealType lib_xr_bridge_set_grain_vignette(RealType grainEnabled, RealType grainStrength, RealType grainSaturation, RealType grainSize, RealType grainTime, RealType vignetteEnabled, RealType vignetteRadius, RealType vignetteSoftness, RealType vignetteStrength, RealType vignetteColor);
 		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
@@ -170,7 +171,7 @@ namespace CppProject
 				camv.Value(e_value_CAM_BLOOM_BLEND),
 				camv.Value(e_value_CAM_BLADE_AMOUNT),
 				camv.Value(e_value_CAM_BLADE_ANGLE));
-			// Native post order: Bloom -> CA -> Grain -> Vignette.
+			// Native post order: Bloom -> lens dirt -> CA -> Distort -> CC -> Grain -> Vignette.
 			const RealType caEnabled = (global::render_effects > 0 &&
 				RealType(camv.Value(e_value_CAM_CA)) > 0 && !(global::render_pass > 0));
 			lib_xr_bridge_set_ca(caEnabled,
@@ -179,6 +180,12 @@ namespace CppProject
 				camv.Value(e_value_CAM_CA_RED_OFFSET),
 				camv.Value(e_value_CAM_CA_GREEN_OFFSET),
 				camv.Value(e_value_CAM_CA_BLUE_OFFSET));
+			const RealType distortEnabled = (global::render_effects > 0 &&
+				RealType(camv.Value(e_value_CAM_DISTORT)) > 0 && !(global::render_pass > 0));
+			lib_xr_bridge_set_distort(distortEnabled,
+				camv.Value(e_value_CAM_DISTORT_AMOUNT),
+				camv.Value(e_value_CAM_DISTORT_REPEAT),
+				camv.Value(e_value_CAM_DISTORT_ZOOM_AMOUNT));
 			const RealType ccEnabled = (global::render_effects > 0 &&
 				RealType(camv.Value(e_value_CAM_COLOR_CORRECTION)) > 0 && !(global::render_pass > 0));
 			lib_xr_bridge_set_cc(ccEnabled,

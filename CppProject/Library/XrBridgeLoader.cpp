@@ -97,6 +97,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	typedef void (*XrSetOverlayFn)(double, double);
 	typedef void (*XrBloomFn)(double, double, double, double, double, double, double, double);
 	typedef void (*XrCAFn)(double, double, double, double, double, double);
+	typedef void (*XrDistortFn)(double, double, double, double);
 	typedef void (*XrCCFn)(double, double, double, double, double, double);
 	typedef void (*XrGrainVignetteFn)(double, double, double, double, double, double, double, double, double, double);
 	typedef void (*XrSetCullFn)(double);
@@ -105,6 +106,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	static XrSetOverlayFn s_setOverlay = nullptr;
 	static XrBloomFn s_setBloom = nullptr;
 	static XrCAFn s_setCA = nullptr;
+	static XrDistortFn s_setDistort = nullptr;
 	static XrCCFn s_setCC = nullptr;
 	static XrGrainVignetteFn s_setGrainVignette = nullptr;
 	static XrSetCullFn s_setDrawCull = nullptr;
@@ -151,6 +153,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	s_setOverlay = (XrSetOverlayFn)GetProcAddress(s_bridge, "xr_bridge_set_overlay");
 	s_setBloom = (XrBloomFn)GetProcAddress(s_bridge, "xr_bridge_set_bloom");
 	s_setCA = (XrCAFn)GetProcAddress(s_bridge, "xr_bridge_set_ca");
+	s_setDistort = (XrDistortFn)GetProcAddress(s_bridge, "xr_bridge_set_distort");
 	s_setCC = (XrCCFn)GetProcAddress(s_bridge, "xr_bridge_set_cc");
 	s_setGrainVignette = (XrGrainVignetteFn)GetProcAddress(s_bridge, "xr_bridge_set_grain_vignette");
 	s_setDrawCull = (XrSetCullFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_cull");
@@ -600,7 +603,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		return 0;
 	}
 
-	// Camera chromatic aberration (native shader_ca), between Bloom and Grain.
+	// Camera chromatic aberration (native shader_ca), between Bloom and Distort.
 	RealType lib_xr_bridge_set_ca(RealType enabled, RealType blurAmount,
 		RealType distortChannels, RealType redOffset, RealType greenOffset, RealType blueOffset)
 	{
@@ -608,6 +611,19 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		{
 			s_setCA((double)enabled, (double)blurAmount, (double)distortChannels,
 				(double)redOffset, (double)greenOffset, (double)blueOffset);
+			return 1;
+		}
+		return 0;
+	}
+
+	// Camera Distort (native shader_distort), between CA and Color Correction.
+	RealType lib_xr_bridge_set_distort(RealType enabled, RealType amount,
+		RealType repeatImage, RealType zoomAmount)
+	{
+		if (s_setDistort)
+		{
+			s_setDistort((double)enabled, (double)amount,
+				(double)repeatImage, (double)zoomAmount);
 			return 1;
 		}
 		return 0;
