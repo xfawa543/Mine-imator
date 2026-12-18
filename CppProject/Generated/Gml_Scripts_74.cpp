@@ -710,6 +710,10 @@ namespace CppProject
 		StringType efps = environment_get_variable(/*"XR_AUTO_FPS"*/ STR(4071));
 		if (!(efps == /*""*/ STR(0) || string(efps) == /*"-1"*/ STR(4053)))
 			gmlGlobal::fps = max({ IntType(1), real(efps) });
+		RealType startm = IntType(0);
+		StringType estart = environment_get_variable("XR_AUTO_START");
+		if (!(estart == /*""*/ STR(0) || string(estart) == /*"-1"*/ STR(4053)))
+			startm = max({ IntType(0), real(estart) });
 		VarType endm = -IntType(1);
 		StringType eend = environment_get_variable(/*"XR_AUTO_END"*/ STR(4072));
 		if (!(eend == /*""*/ STR(0) || string(eend) == /*"-1"*/ STR(4053)))
@@ -729,8 +733,9 @@ namespace CppProject
 		global::_app->exportmovie_framespersecond = gmlGlobal::fps;
 		global::_app->exportmovie_high_quality = qual;
 		global::_app->exportmovie_current_sound = null_;
-		global::_app->exportmovie_marker_start = IntType(0);
-		global::_app->exportmovie_marker_end = (endm >= IntType(0) ? endm : global::_app->timeline_length);
+		global::_app->exportmovie_marker_start = startm;
+		global::_app->timeline_marker = startm;
+		global::_app->exportmovie_marker_end = (endm >= IntType(0) ? max({ startm, endm }) : global::_app->timeline_length);
 		return 0.0;
 	}
 	
