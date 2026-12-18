@@ -903,27 +903,31 @@ namespace CppProject
 	RealType action_toolbar_exportmovie_save(ScopeAny self)
 	{
 		StringType fn;
-		switch (StringType(ObjType(obj_popup, sInt(popup_exportmovie))->format).id)
-		{
-			case 61: // mp4
+		StringType autoOut = environment_get_variable("XR_AUTO_OUT");
+		if (autoOut != /*""*/ STR(0) && string(autoOut) != /*"-1"*/ STR(4053))
+			fn = autoOut;
+		else
+			switch (StringType(ObjType(obj_popup, sInt(popup_exportmovie))->format).id)
 			{
-				fn = file_dialog_save_movie_mp4(self, sVar(project_name));
-				break;
+				case 61: // mp4
+				{
+					fn = file_dialog_save_movie_mp4(self, sVar(project_name));
+					break;
+				}
+				case 62: // mov
+				{
+					fn = file_dialog_save_movie_mov(self, sVar(project_name));
+					break;
+				}
+				case 63: // wmv
+				{
+					fn = file_dialog_save_movie_wmv(self, sVar(project_name));
+					break;
+				}
+				default:
+					fn = file_dialog_save_movie_png(self, sVar(project_name));
+					break;
 			}
-			case 62: // mov
-			{
-				fn = file_dialog_save_movie_mov(self, sVar(project_name));
-				break;
-			}
-			case 63: // wmv
-			{
-				fn = file_dialog_save_movie_wmv(self, sVar(project_name));
-				break;
-			}
-			default:
-				fn = file_dialog_save_movie_png(self, sVar(project_name));
-				break;
-		}
 		
 		if (fn == /*""*/ STR(0))
 			return IntType(0);
@@ -940,8 +944,16 @@ namespace CppProject
 		}
 		else
 		{
-			sVar(exportmovie_marker_start) = IntType(0);
-			sVar(exportmovie_marker_end) = sVar(timeline_length);
+			RealType startm = IntType(0);
+			StringType estart = environment_get_variable("XR_AUTO_START");
+			if (!(estart == /*""*/ STR(0) || string(estart) == /*"-1"*/ STR(4053)))
+				startm = max({ IntType(0), real(estart) });
+			sVar(exportmovie_marker_start) = startm;
+			StringType eend = environment_get_variable("XR_AUTO_END");
+			if (!(eend == /*""*/ STR(0) || string(eend) == /*"-1"*/ STR(4053)))
+				sVar(exportmovie_marker_end) = max({ startm, real(eend) });
+			else
+				sVar(exportmovie_marker_end) = sVar(timeline_length);
 		}
 		
 		if (sStr(exportmovie_format) != /*"png"*/ STR(64))
