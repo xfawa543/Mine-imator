@@ -6,6 +6,7 @@
 ///       XR_AUTO_PROJECT  .miproject path loaded at startup (after assets)
 ///       XR_AUTO_OUT      output movie path (mp4); export starts ~1s after load
 ///       XR_AUTO_FPS      export frame rate (default 30)
+///       XR_AUTO_START    timeline start marker override (default: 0)
 ///       XR_AUTO_END      timeline end marker override (default: full timeline)
 ///       XR_AUTO_QUALITY  1 = high quality render (default 0 = shaded)
 
@@ -53,6 +54,10 @@ function xr_auto_export_tick()
 	var efps = environment_get_variable("XR_AUTO_FPS")
 	if (!(efps = "" || string(efps) = "-1"))
 		fps = max(1, real(efps))
+	var startm = 0
+	var estart = environment_get_variable("XR_AUTO_START")
+	if (!(estart = "" || string(estart) = "-1"))
+		startm = max(0, real(estart))
 	var endm = -1
 	var eend = environment_get_variable("XR_AUTO_END")
 	if (!(eend = "" || string(eend) = "-1"))
@@ -75,8 +80,8 @@ function xr_auto_export_tick()
 	exportmovie_framespersecond = fps
 	exportmovie_high_quality = qual
 	exportmovie_current_sound = null
-	exportmovie_marker_start = 0
-	exportmovie_marker_end = (endm >= 0 ? endm : timeline_length)
+	exportmovie_marker_start = startm
+	exportmovie_marker_end = (endm >= 0 ? max(startm, endm) : timeline_length)
 
 
 	}
