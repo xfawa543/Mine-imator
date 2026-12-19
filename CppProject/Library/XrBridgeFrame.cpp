@@ -56,6 +56,65 @@ namespace CppProject
 	static bool xr_bridge_shape_tl_matrix(const VarType& sid, MatrixType& out);
 	static ArrType xr_bridge_shape_flags_at(const VarType& tl, const VarType& sid, const VarType& si);
 	static void xr_bridge_register_textures(ScopeAny self);
+	static void XrBridgeDrawGround();
+
+	// S133: file-scope externs for the ground pass (the same dll exports
+	// xr_bridge_frame declares locally).
+	extern RealType lib_xr_bridge_reg_shape(RealType shapeId, RealType spriteId);
+	extern RealType lib_xr_bridge_set_draw_state(RealType alpha, RealType color, RealType mixColor, RealType mixPercent, RealType emissive);
+	extern RealType lib_xr_bridge_set_draw_colors_ext(RealType rgbAdd, RealType rgbSub, RealType hsbAdd, RealType hsbSub, RealType hsbMul);
+	extern RealType lib_xr_bridge_set_draw_state_glow(RealType glow, RealType onlyGlow, RealType glowTex, RealType glowColor);
+	extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
+	extern RealType lib_xr_bridge_set_tex_for(RealType tlId);
+	extern RealType lib_xr_bridge_draw_vbuffer(RealType vbufferId, RealType tint, RealType isShape);
+
+	// ==== S133: the native ground pass (render_world_ground) ====
+	// The bridge never drew the GROUND plane: native renders
+	// background_ground_vbuffer (camera-snapped 16-block offset, grass
+	// blend tint, ground texture) between the depth<0 and depth>=0 tls.
+	// Missing it left the floor as the black clear color in every export
+	// where no mesh covered the ground (issue #1).
+	static void XrBridgeDrawGround()
+	{
+		VarType show = global::_app->background_ground_show;
+		if (is_undefined(show) || show == null_ || !(show > IntType(0)))
+			return;
+		// Current ground texture (animated grounds - water - pick the frame).
+		IntType gtex = IntType(0);
+		if (global::_app->background_ground_ani)
+		{
+			ArrType ani = global::_app->background_ground_ani_texture;
+			RealType frame = block_texture_get_frame();
+			if (frame >= RealType(0) && frame < ani.Size())
+				gtex = ani[frame];
+		}
+		else
+			gtex = global::_app->background_ground_texture;
+		if (gtex <= IntType(0) || !sprite_exists(gtex))
+			return;
+		VarType gvbuf = global::_app->background_ground_vbuffer;
+		if (gvbuf == null_ || is_undefined(gvbuf) || vbuffer_is_empty(gvbuf))
+			return;
+		// Fixed registry key: below the composite families (raw tl ids are
+		// ~25k+, -(tl*2^23+sid) <= -8.4e6, -(tl*16+k) <= -4e5) and positive
+		// keys are instance ids - -777777777 cannot collide.
+		const IntType groundKey = -IntType(777777777);
+		lib_xr_bridge_reg_shape(groundKey, gtex);
+		// Camera-snapped 16-block offset, native truncation semantics.
+		RealType xo = RealType((IntType)(global::cam_from.Real(X_) / IntType(16))) * IntType(16);
+		RealType yo = RealType((IntType)(global::cam_from.Real(Y_) / IntType(16))) * IntType(16);
+		// Grass/foliage blend tint (native uBlendColor = block_texture_get_blend).
+		VarType blend = block_texture_get_blend(global::_app->background_ground_name, global::_app->background_ground_tex);
+		// Neutral draw state (the state persists from the previous tl).
+		lib_xr_bridge_set_draw_state(RealType(1), c_white, IntType(0), RealType(0), RealType(0));
+		lib_xr_bridge_set_draw_colors_ext(IntType(0), IntType(0), IntType(0), IntType(0), c_white);
+		lib_xr_bridge_set_draw_state_glow(RealType(0), RealType(0), IntType(0), IntType(0));
+		lib_xr_bridge_set_draw_cull(IntType(2));
+		MatrixType gm = matrix_build(xo, yo, RealType(0), RealType(0), RealType(0), RealType(0), RealType(1), RealType(1), RealType(1));
+		lib_xr_bridge_set_matrix(gm.Real(IntType(0)), gm.Real(IntType(1)), gm.Real(IntType(2)), gm.Real(IntType(3)), gm.Real(IntType(4)), gm.Real(IntType(5)), gm.Real(IntType(6)), gm.Real(IntType(7)), gm.Real(IntType(8)), gm.Real(IntType(9)), gm.Real(IntType(10)), gm.Real(IntType(11)), gm.Real(IntType(12)), gm.Real(IntType(13)), gm.Real(IntType(14)), gm.Real(IntType(15)));
+		lib_xr_bridge_set_tex_for(groundKey);
+		lib_xr_bridge_draw_vbuffer(gvbuf, blend, IntType(0));
+	}
 
 	RealType xr_bridge_frame(ScopeAny self)
 	{
@@ -271,11 +330,22 @@ namespace CppProject
 				camv.Value(e_value_CAM_VIGNETTE_STRENGTH),
 				camv.Value(e_value_CAM_VIGNETTE_COLOR));
 		}
+		bool sGroundDrawn = false;
 		for (IntType i = IntType(0); i < ds_list_size(global::render_list); i++)
 		{
 			VarType tl = DsList(global::render_list).Value(i);
 			if (tl == global::_app->timeline_camera)
 				continue;
+			// S133: native render_world splits the render_list at depth 0 and
+			// draws the GROUND pass in between (Gml_Scripts_50 render_world
+			// L847-853). The bridge skipped it entirely, so the floor
+			// rendered as the black clear color wherever no mesh covered it
+			// (issue #1 "unlit areas all black" floor hotspots at f1464).
+			if (!sGroundDrawn && idVar(tl, depth) >= IntType(0))
+			{
+				sGroundDrawn = true;
+				XrBridgeDrawGround();
+			}
 			// S56n DIAG: the FULL tl census - frame 600 originally; moved to a
 			// window around the frame-173 crash (the tl that enters
 			// render_list there is the crash suspect). 0-indexed enum:
@@ -1043,6 +1113,13 @@ namespace CppProject
 				}
 			}
 
+		}
+		// S133: native always draws the ground after the depth<0 pass even
+		// when no tl reaches depth>=0 - cover that edge case here.
+		if (!sGroundDrawn)
+		{
+			sGroundDrawn = true;
+			XrBridgeDrawGround();
 		}
 		if (profOn) { s_profDraw += current_time() - pt; pt = current_time(); }
 		VarType ms = lib_xr_bridge_end_frame();
