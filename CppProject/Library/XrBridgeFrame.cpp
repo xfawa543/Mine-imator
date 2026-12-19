@@ -750,7 +750,20 @@ namespace CppProject
 											break;
 									}
 								}
-								lib_xr_bridge_set_tex_for(sid);
+								// S130: the texture registry must be keyed per
+								// (tl, shape), NOT per shape alone. Human
+								// characters SHARE the model resource, so the
+								// same obj_model_shape instance is drawn by
+								// every character's bodypart tl (13 draws of
+								// shape 25320 at f2288). The old raw-sid key
+								// made the LAST registered character's skin
+								// win for ALL of them (the yp86-skin character
+								// rendered the default Steve skin). Mirror the
+								// -(tl*16+k) composite convention with a
+								// disjoint range: sid < 2^23, so
+								// -(tl*2^23 + sid) never collides with
+								// -(tl*16+k) or raw tl ids.
+								lib_xr_bridge_set_tex_for(-(tl * IntType(8388608) + sid));
 								lib_xr_bridge_draw_vbuffer(vb, -IntType(1), IntType(0));
 							}
 						}
@@ -1116,8 +1129,14 @@ namespace CppProject
 						{
 							VarType shapeH = DsList(shlist).Value(rs2);
 							VarType rspr = mptex[rs2];
+							// S130: register under the (tl, shape) composite key
+							// (see the draw-site comment in xr_bridge_frame).
+							// The raw shapeH key let bodypart tls that SHARE a
+							// model's shape instance overwrite each other's
+							// skin registration (last writer won -> the yp86
+							// character rendered the default Steve skin).
 							if (rspr > IntType(0) && sprite_exists(rspr))
-								lib_xr_bridge_reg_shape(shapeH, rspr);
+								lib_xr_bridge_reg_shape(-(rtl * IntType(8388608) + shapeH), rspr);
 							// S4c DIAG: per-shape vbuffer state (DLL-side, frame 900).
 							RealType dvb = -IntType(1);
 							RealType dst = IntType(0);
