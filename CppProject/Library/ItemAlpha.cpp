@@ -14,6 +14,7 @@
 // resource. The array layout matches surface_get_alpha_array exactly:
 // arr[px][py] = alpha 0..1, px = the column within the cell, py = the row.
 #include "Generated/Scripts.hpp"
+#include "Asset/Asset.hpp"
 #include <QImage>
 #include <map>
 
@@ -31,6 +32,26 @@ namespace CppProject
 		ArrType arr;
 		StringType fn = global::_app->project_folder + "/" + string(idVar(res, filename));
 		QImage img((QString)fn);
+		// S132: mc_res items have no per-item PNG on disk (the sheet is
+		// assembled at runtime from the pack textures, filename points at
+		// the .midata pack) - the QImage above comes back null and the
+		// extrude produced NO pixel vertices (the sword/pupils collapsed
+		// to the two flat faces = the "2D instead of 3D" defect). Crop the
+		// alpha from the resource's item_sheet_texture sprite instead - the
+		// loader's Sprite mirror holds the real assembled sheet with alpha
+		// (texUpload: 26% opaque for the 512x512 mc item sheet).
+		if (img.isNull())
+		{
+			IntType sheet = idInt(res, item_sheet_texture);
+			if (sheet > IntType(0))
+			{
+				if (Sprite* spr = FindSprite(sheet))
+				{
+					if (!spr->frames.isEmpty())
+						img = spr->frames[0]->image;
+				}
+			}
+		}
 		if (!img.isNull())
 		{
 			if (img.format() != QImage::Format_RGBA8888)
