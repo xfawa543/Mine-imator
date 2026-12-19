@@ -835,7 +835,17 @@ namespace CppProject
 
 				case e_tl_type_SCENERY:
 				{
-					if (idVar(tl, temp) == null_ || idVar(idVar(tl, temp), scenery) == null_)
+					if (idVar(tl, temp) == null_)
+						break;
+					// S131: native render_world_tl guards the scenery call with
+					// `scenery > 0` (undefined/null both compare false) and
+					// render_world_scenery adds `!idBool(scenery, ready)`. The
+					// old `== null_` check let an UNDEFINED (resource not yet
+					// ready) scenery through and the block_vbuffer index on the
+					// undefined resource FATALed (marker 1365, tl 141910,
+					// "Value() const on invalid type Undefined").
+					VarType scen = idVar(idVar(tl, temp), scenery);
+					if (!(scen > IntType(0)) || !res_is_ready(scen))
 						break;
 					// Native render_world_scenery -> render_world_block(..., rotate=true,
 					// scenery_size): apply the same block-space transform.
@@ -846,8 +856,8 @@ namespace CppProject
 					{
 						for (IntType c = IntType(0); c < IntType(12); c++)
 						{
-							VarType vb = idVar(idVar(idVar(tl, temp), scenery), block_vbuffer)[d][c];
-							if (vb == null_)
+							VarType vb = idVar(scen, block_vbuffer)[d][c];
+							if (vb == null_ || is_undefined(vb))
 								continue;
 							if (vbuffer_is_empty(vb))
 								continue;
