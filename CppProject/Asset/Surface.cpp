@@ -22,6 +22,24 @@ namespace CppProject
 	{
 		QImage img(size.width(), size.height(), QImage::Format_RGBA8888);
 		frameBuffer->CopyColorData(img.bits());
+		// S135diag: env-gated dump of every surface readback (the blank
+		// readback is the suspected root of the black runtime-composited
+		// sprites - player skins, item sheets, page mirrors).
+		{
+			static int sDumpOn = -1;
+			if (sDumpOn < 0)
+				sDumpOn = (environment_get_variable("XR_SURFACE_DUMP") == "1") ? 1 : 0;
+			if (sDumpOn == 1 && size.width() > 0 && size.height() > 0)
+			{
+				static int sDumpCount = 0;
+				if (sDumpCount < 64)
+				{
+					sDumpCount++;
+					QString path = "surdump_" + QString::number(sDumpCount) + "_" + QString::number(size.width()) + "x" + QString::number(size.height()) + ".png";
+					img.save(path);
+				}
+			}
+		}
 		return img;
 	}
 
