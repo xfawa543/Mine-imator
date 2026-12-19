@@ -801,7 +801,28 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		Sprite::Frame* fr = spr->frames[0];
 		uint64_t key = 0;
 		double ux = 0, uy = 0, uw = 1, uh = 1;
-		if (fr->pageLoc && fr->pageLoc->page)
+		// S134: PREFER the sprite's own image over the texture-page mirror.
+		// The integration's page mirrors come back black/blank per session
+		// (the S56w blank-mirror family): at f1464 the default-skin sprite's
+		// page region (3325,1903) 64x64 was OPAQUE BLACK in both page dumps,
+		// so the floor/model shapes sampling it rendered pure black (issue
+		// #1). A standalone upload + identity rect is functionally
+		// equivalent - mesh UVs are sprite-relative 0-1 and final = raw -
+		// and always samples the real pixels. The page path remains only as
+		// the fallback for sprites without their own image.
+		if (!fr->image.isNull())
+		{
+			key = (uint64_t)(IntType)sid;
+			// S56 FIX: standalone sprites must re-upload on EVERY registration.
+			// MI paints some sprite images lazily (the eye pupil sheet is blank
+			// at first registration and gets painted later); the old once-only
+			// s_uploadedTex gate kept the first BLANK upload forever, so those
+			// draws sampled an all-transparent texture (the green pupil was
+			// invisible). The dll's S42 content-hash dedup makes an unchanged
+			// re-upload nearly free (hash check only).
+			XrUploadQImage(fr->image, key);
+		}
+		else if (fr->pageLoc && fr->pageLoc->page)
 		{
 			key = (uint64_t)(size_t)fr->pageLoc->page;
 			if (!s_uploadedTex.count(key))
@@ -870,18 +891,19 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		Sprite::Frame* fr = spr->frames[0];
 		uint64_t key = 0;
 		double ux = 0, uy = 0, uw = 1, uh = 1;
-		if (fr->pageLoc && fr->pageLoc->page)
+		// S134: prefer the sprite's own image (see reg_shape).
+		if (!fr->image.isNull())
+		{
+			key = (uint64_t)(IntType)sid;
+			XrUploadQImage(fr->image, key);
+		}
+		else if (fr->pageLoc && fr->pageLoc->page)
 		{
 			key = (uint64_t)(size_t)fr->pageLoc->page;
 			XrUploadQImage(fr->pageLoc->page->image, key);
 			const UvRect& uv = fr->pageLoc->uvRect;
 			ux = (double)uv.x; uy = (double)uv.y;
 			uw = (double)uv.w; uh = (double)uv.h;
-		}
-		else if (!fr->image.isNull())
-		{
-			key = (uint64_t)(IntType)sid;
-			XrUploadQImage(fr->image, key);
 		}
 		if (!key)
 			return 0;
