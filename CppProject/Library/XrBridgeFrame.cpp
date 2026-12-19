@@ -431,9 +431,20 @@ namespace CppProject
 					if (tf7 > IntType(0))
 					{
 						VarType tlType = idVar(tl, type);
-						file_text_write_string(tf7, "TLTRACE f=" + string(s_gmlFrame) + " i=" + string(i) + " id=" + string(tl) +
+						StringType tlLine = "TLTRACE f=" + string(s_gmlFrame) + " i=" + string(i) + " id=" + string(tl) +
 							" type=" + (is_undefined(tlType) ? "UNDEF" : string(tlType)) +
-							" temp=" + (is_undefined(idVar(tl, temp)) ? "UNDEF" : (idVar(tl, temp) == null_ ? "null" : "set")));
+							" temp=" + (is_undefined(idVar(tl, temp)) ? "UNDEF" : (idVar(tl, temp) == null_ ? "null" : "set"));
+						// S131diag2: for SCENERY tls dump the exact members the
+						// case body touches, so the FATAL site is provable.
+						if (!is_undefined(tlType) && tlType == e_tl_type_SCENERY && idVar(tl, temp) != null_ && !is_undefined(idVar(tl, temp)))
+						{
+							VarType scenD = idVar(idVar(tl, temp), scenery);
+							tlLine = tlLine + " scenery=" + (is_undefined(scenD) ? "UNDEF" : (scenD == null_ ? "null" : string(scenD))) +
+								" ready=" + (is_undefined(scenD) || scenD == null_ ? "n/a" : string(res_is_ready(scenD))) +
+								" ssize=" + (is_undefined(idVar(idVar(tl, temp), scenery_size)) ? "UNDEF" : "set") +
+								" bvb=" + (is_undefined(scenD) || scenD == null_ ? "n/a" : (is_undefined(idVar(scenD, block_vbuffer)) ? "UNDEF" : "set"));
+						}
+						file_text_write_string(tf7, tlLine);
 						file_text_writeln(tf7);
 						file_text_close(tf7);
 					}
@@ -849,7 +860,13 @@ namespace CppProject
 						break;
 					// Native render_world_scenery -> render_world_block(..., rotate=true,
 					// scenery_size): apply the same block-space transform.
-					VarType scenerySize = idVar(idVar(tl, temp), scenery_size);
+					// S131: native reads scenery_size from the SCENERY RESOURCE
+					// (render_world_scenery: idVec(scenery, scenery_size)), not
+					// from the temp - the temp has no such member, so the old
+					// access yielded undefined and scenerySize.Value(Y_) FATALed.
+					VarType scenerySize = idVar(scen, scenery_size);
+					if (is_undefined(scenerySize) || scenerySize == null_)
+						break;
 					m = matrix_multiply(matrix_create(point3D(IntType(0), scenerySize.Value(Y_) * block_size_, IntType(0)), vec3(IntType(0), IntType(0), IntType(90)), vec3(IntType(1))), m);
 					lib_xr_bridge_set_matrix(m.Real(IntType(0)), m.Real(IntType(1)), m.Real(IntType(2)), m.Real(IntType(3)), m.Real(IntType(4)), m.Real(IntType(5)), m.Real(IntType(6)), m.Real(IntType(7)), m.Real(IntType(8)), m.Real(IntType(9)), m.Real(IntType(10)), m.Real(IntType(11)), m.Real(IntType(12)), m.Real(IntType(13)), m.Real(IntType(14)), m.Real(IntType(15)));
 					for (IntType d = IntType(0); d < IntType(3); d++)

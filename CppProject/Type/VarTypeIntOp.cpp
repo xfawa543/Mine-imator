@@ -20,6 +20,12 @@ namespace CppProject
 		if (IsString())
 			return true; // strings are > real
 
+		// S131: an undefined variant compares false (the generated GML
+		// guards like `if (idVar(temp, scenery) > 0)` rely on undefined
+		// being falsy - VarGetReal on undefined FATALs instead).
+		if (IsUndefined())
+			return false;
+
 		return VarGetReal(*this) > in;
 	}
 
@@ -28,6 +34,10 @@ namespace CppProject
 		// For hash/map support
 		if (IsString())
 			return false; // strings are > real
+
+		// S131: see operator> - undefined compares false.
+		if (IsUndefined())
+			return false;
 
 		return VarGetReal(*this) < in;
 	}
