@@ -766,6 +766,10 @@ namespace CppProject
 					VarType tintGrass = (res != null_ ? idVar(res, color_grass) : -1.0);
 					VarType tintFoliage = (res != null_ ? idVar(res, color_foliage) : -1.0);
 					VarType tintWater = (res != null_ ? idVar(res, color_water) : -1.0);
+					// Native render_world_block(..., rotate=true, size): the block
+					// vbuffer gets Translate(0, size.y * 16, 0) * RotateZ(90) first.
+					VarType blockRepeat = (idVar(idVar(tl, temp), block_repeat_enable) > 0) ? idVar(idVar(tl, temp), block_repeat) : VarType(vec3(IntType(1)));
+					m = matrix_multiply(matrix_create(point3D(IntType(0), blockRepeat.Value(Y_) * block_size_, IntType(0)), vec3(IntType(0), IntType(0), IntType(90)), vec3(IntType(1))), m);
 					lib_xr_bridge_set_matrix(m.Real(IntType(0)), m.Real(IntType(1)), m.Real(IntType(2)), m.Real(IntType(3)), m.Real(IntType(4)), m.Real(IntType(5)), m.Real(IntType(6)), m.Real(IntType(7)), m.Real(IntType(8)), m.Real(IntType(9)), m.Real(IntType(10)), m.Real(IntType(11)), m.Real(IntType(12)), m.Real(IntType(13)), m.Real(IntType(14)), m.Real(IntType(15)));
 					for (IntType d = IntType(0); d < IntType(3); d++)
 					{
@@ -798,6 +802,10 @@ namespace CppProject
 				{
 					if (idVar(tl, temp) == null_ || idVar(idVar(tl, temp), scenery) == null_)
 						break;
+					// Native render_world_scenery -> render_world_block(..., rotate=true,
+					// scenery_size): apply the same block-space transform.
+					VarType scenerySize = idVar(idVar(tl, temp), scenery_size);
+					m = matrix_multiply(matrix_create(point3D(IntType(0), scenerySize.Value(Y_) * block_size_, IntType(0)), vec3(IntType(0), IntType(0), IntType(90)), vec3(IntType(1))), m);
 					lib_xr_bridge_set_matrix(m.Real(IntType(0)), m.Real(IntType(1)), m.Real(IntType(2)), m.Real(IntType(3)), m.Real(IntType(4)), m.Real(IntType(5)), m.Real(IntType(6)), m.Real(IntType(7)), m.Real(IntType(8)), m.Real(IntType(9)), m.Real(IntType(10)), m.Real(IntType(11)), m.Real(IntType(12)), m.Real(IntType(13)), m.Real(IntType(14)), m.Real(IntType(15)));
 					for (IntType d = IntType(0); d < IntType(3); d++)
 					{
