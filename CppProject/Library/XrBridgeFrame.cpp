@@ -862,11 +862,11 @@ namespace CppProject
 					// scenery_size): apply the same block-space transform.
 					// S131: native reads scenery_size from the SCENERY RESOURCE
 					// (render_world_scenery: idVec(scenery, scenery_size)), not
-					// from the temp - the temp has no such member, so the old
-					// access yielded undefined and scenerySize.Value(Y_) FATALed.
-					VarType scenerySize = idVar(scen, scenery_size);
-					if (is_undefined(scenerySize) || scenerySize == null_)
-						break;
+					// from the temp - the temp has no such member (ssize=UNDEF in
+					// the TLTRACE dump). scenery_size is a VECTOR member, so the
+					// access must go through idVec/GetVecRef - idVar FATALs with
+					// "expected Variant, actual: Vector".
+					VecType& scenerySize = idVec(scen, scenery_size);
 					m = matrix_multiply(matrix_create(point3D(IntType(0), scenerySize.Value(Y_) * block_size_, IntType(0)), vec3(IntType(0), IntType(0), IntType(90)), vec3(IntType(1))), m);
 					lib_xr_bridge_set_matrix(m.Real(IntType(0)), m.Real(IntType(1)), m.Real(IntType(2)), m.Real(IntType(3)), m.Real(IntType(4)), m.Real(IntType(5)), m.Real(IntType(6)), m.Real(IntType(7)), m.Real(IntType(8)), m.Real(IntType(9)), m.Real(IntType(10)), m.Real(IntType(11)), m.Real(IntType(12)), m.Real(IntType(13)), m.Real(IntType(14)), m.Real(IntType(15)));
 					for (IntType d = IntType(0); d < IntType(3); d++)
