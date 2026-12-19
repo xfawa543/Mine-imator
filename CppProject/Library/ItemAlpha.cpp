@@ -14,7 +14,7 @@
 // resource. The array layout matches surface_get_alpha_array exactly:
 // arr[px][py] = alpha 0..1, px = the column within the cell, py = the row.
 #include "Generated/Scripts.hpp"
-#include "Asset/Asset.hpp"
+#include "Asset/Sprite.hpp"
 #include <QImage>
 #include <map>
 
