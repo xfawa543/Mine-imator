@@ -417,6 +417,28 @@ namespace CppProject
 			if (idVar(tl, backfaces) > IntType(0))
 				cullMode = IntType(0);
 			lib_xr_bridge_set_draw_cull(cullMode);
+			// S131diag: env-gated per-tl trace (XR_TLTRACE=1) for the marker
+			// 1365 FATAL "Value() const on invalid type Undefined" - the
+			// last TLTRACE line before death names the stale/undefined tl
+			// and whether idVar(tl, type) still resolves.
+			{
+				static IntType sTraceOn = -1;
+				if (sTraceOn == -1)
+					sTraceOn = (environment_get_variable("XR_TLTRACE") == "1") ? IntType(1) : IntType(0);
+				if (sTraceOn == 1)
+				{
+					IntType tf7 = file_text_open_append(prefix + "_tltrace.txt");
+					if (tf7 > IntType(0))
+					{
+						VarType tlType = idVar(tl, type);
+						file_text_write_string(tf7, "TLTRACE f=" + string(s_gmlFrame) + " i=" + string(i) + " id=" + string(tl) +
+							" type=" + (is_undefined(tlType) ? "UNDEF" : string(tlType)) +
+							" temp=" + (is_undefined(idVar(tl, temp)) ? "UNDEF" : (idVar(tl, temp) == null_ ? "null" : "set")));
+						file_text_writeln(tf7);
+						file_text_close(tf7);
+					}
+				}
+			}
 			// S78h TRACE: per-tl draw-loop progress (crash at the camera cut
 			// frame ~174 - the last DRAW line before death names the tl).
 			if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
