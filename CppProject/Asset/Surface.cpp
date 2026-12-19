@@ -3,6 +3,7 @@
 #include "AppHandler.hpp"
 #include "AppWindow.hpp"
 #include "Render/GraphicsApiHandler.hpp"
+#include <windows.h>
 
 namespace CppProject
 {
@@ -28,7 +29,11 @@ namespace CppProject
 		{
 			static int sDumpOn = -1;
 			if (sDumpOn < 0)
-				sDumpOn = (environment_get_variable("XR_SURFACE_DUMP") == "1") ? 1 : 0;
+			{
+				char envBuf[8] = {};
+				GetEnvironmentVariableA("XR_SURFACE_DUMP", envBuf, sizeof(envBuf));
+				sDumpOn = (QString(envBuf) == "1") ? 1 : 0;
+			}
 			if (sDumpOn == 1 && size.width() > 0 && size.height() > 0)
 			{
 				static int sDumpCount = 0;
