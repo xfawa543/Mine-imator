@@ -390,6 +390,25 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	{
 		if (!s_texUp || img.isNull())
 			return false;
+		// S138 DIAG: dump the first pushes as PNG (lossless, no channel
+		// reinterpretation) + log the QImage format - the ground truth of
+		// what the exe pushes vs what the GL texture ends up holding.
+		{
+			static int sPushDump = -1;
+			if (sPushDump < 0)
+				sPushDump = (environment_get_variable("XR_PUSH_DUMP") == "1") ? 1 : 0;
+			if (sPushDump == 1 && img.width() >= 64 && img.height() >= 64)
+			{
+				static int sPushCount = 0;
+				static std::set<uint64_t> sPushedKeys;
+				if (sPushCount < 16 && !sPushedKeys.count(key))
+				{
+					sPushedKeys.insert(key);
+					sPushCount++;
+					img.save("pushdump_" + QString::number(sPushCount) + "_key" + QString::number((qulonglong)key) + "_" + QString::number(img.width()) + "x" + QString::number(img.height()) + "_fmt" + QString::number(img.format()) + ".png");
+				}
+			}
+		}
 		const int w = img.width(), h = img.height();
 		QByteArray rgba((qint64)w * h * 4, 0);
 		for (int y = 0; y < h; y++)
