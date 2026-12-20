@@ -110,6 +110,7 @@ namespace CppProject
 		D3D11_BOX box = {};
 		box.right = texDesc.Width;
 		box.bottom = texDesc.Height;
+		box.back = 1; // 2D copy: back MUST be >= 1, or the copy silently no-ops
 		D3DContext->CopySubresourceRegion(stagingTex, 0, 0, 0, 0, d3dTex, 0, &box);
 		D3D11_MAPPED_SUBRESOURCE mapped = {};
 		D3DCheckError(D3DContext->Map(stagingTex, 0, D3D11_MAP_READ, 0, &mapped));
