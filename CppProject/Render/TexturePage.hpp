@@ -30,6 +30,13 @@ namespace CppProject
 		TexturePageLocation* defaultLocation = nullptr;
 		QVector<QRect> rects;
 
+		// S138: bumped every time the page pixels change (TexturePage::Add).
+		// The XR bridge keys its page uploads on this: a page packed/lazily
+		// repainted after its first GL upload must be re-pushed, or the GL
+		// side keeps the early-session snapshot (the later sprites render
+		// with the FIRST occupants' texels - the red/black patchwork).
+		uint64_t version = 1;
+
 		// Stores the last spot an image with a size was placed
 		struct LastFreeKey
 		{

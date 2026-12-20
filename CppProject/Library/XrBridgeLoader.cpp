@@ -384,7 +384,8 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	}
 
 	// ==== S4 texture upload helpers (shared by auto_tex + reg_shape) ====
-	static std::set<uint64_t> s_uploadedTex;
+	// S138: the once-only page upload gate was REMOVED (version-tracked
+	// re-pushes via XrPushPageIfCurrent now; see the note above).
 
 	static bool XrUploadQImage(const QImage& img, uint64_t key)
 	{
@@ -430,6 +431,27 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	};
 	static std::unordered_map<IntType, XrRegLast> s_regLast;
 
+	// S138: page uploads are VERSION-TRACKED, not once-only. Pages keep
+	// changing during the session (sprites packed after the first frame,
+	// lazy repaints); a GL page frozen at its first upload renders the
+	// FIRST occupants' texels under every later sprite (the red/black
+	// patchwork of issue #1). The dll's content-hash dedupe makes an
+	// unchanged re-push nearly free; a changed page gets a fresh GL name.
+	static std::unordered_map<uint64_t, uint64_t> s_pushedPageVersion;
+	static bool XrPushPageIfCurrent(TexturePage* page, uint64_t key)
+	{
+		if (!page || page->image.isNull())
+			return false;
+		const uint64_t v = page->version;
+		auto it = s_pushedPageVersion.find(key);
+		if (it != s_pushedPageVersion.end() && it->second == v)
+			return false; // unchanged since the last push
+		if (!XrUploadQImage(page->image, key))
+			return false;
+		s_pushedPageVersion[key] = v;
+		return true;
+	}
+
 	// ==== S4: AUTO texture - upload ALL pages + diagnostics ====
 	// Every texture page is uploaded once, keyed by the page pointer (unique,
 	// stable, no dependency on lazy GL texture creation). The current texture
@@ -451,14 +473,10 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			if (!page || page->image.isNull())
 				continue;
 			const IntType key = (IntType)(size_t)page;
-			if (!s_uploadedTex.count((uint64_t)key))
-			{
-				s_uploadedTex.insert((uint64_t)key);
-				XrUploadQImage(page->image, (uint64_t)key);
-			}
+			if (XrPushPageIfCurrent(page, (uint64_t)key))
+				uploaded++;
 			if (!firstKey)
 				firstKey = key;
-			uploaded++;
 		}
 		XrDiag("auto_tex: pages=" + std::to_string(pageCount) +
 			" uploaded=" + std::to_string(uploaded));
@@ -505,11 +523,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		if (!loc || !loc->page || loc->page->image.isNull())
 			return 0;
 		const uint64_t key = (uint64_t)(size_t)loc->page;
-		if (!s_uploadedTex.count(key))
-		{
-			s_uploadedTex.insert(key);
-			XrUploadQImage(loc->page->image, key);
-		}
+		XrPushPageIfCurrent(loc->page, key); // S138: version-tracked re-push
 		const UvRect& uv = loc->uvRect;
 		s_setBgImage((double)key, (double)uv.x, (double)uv.y, (double)uv.w, (double)uv.h);
 		return 1;
@@ -870,11 +884,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 					", dx11 " + std::to_string(dx.width()) + "x" +
 					std::to_string(dx.height()));
 			}
-			if (!s_uploadedTex.count(key))
-			{
-				s_uploadedTex.insert(key);
-				XrUploadQImage(fr->pageLoc->page->image, key);
-			}
+			XrPushPageIfCurrent(fr->pageLoc->page, key); // S138: version-tracked re-push
 			// S4b: vbuffer UVs are sprite-relative 0-1; pass the sprite's
 			// page uvRect so the DLL can map them onto the atlas (the old
 			// "page-relative UVs" assumption was wrong).

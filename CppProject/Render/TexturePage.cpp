@@ -159,6 +159,7 @@ namespace CppProject
 		// Create location
 		QRect rect = { pos, imageSize };
 		page->rects.append(rect.adjusted(0, 0, 1, 1));
+		page->version++; // S138: the page pixels changed - the bridge must re-push
 		return new TexturePageLocation(
 			page,
 			rect,
