@@ -30,10 +30,12 @@ namespace CppProject
 			static int sDumpOn = -1;
 			if (sDumpOn < 0)
 				sDumpOn = (environment_get_variable("XR_SURFACE_DUMP") == "1") ? 1 : 0;
-			if (sDumpOn == 1 && size.width() > 0 && size.height() > 0)
+			// S135diag2: only the LARGE composited surfaces (skins, item
+			// sheets) - the small UI icons flooded the 64-dump cap.
+			if (sDumpOn == 1 && size.width() >= 64 && size.height() >= 64)
 			{
 				static int sDumpCount = 0;
-				if (sDumpCount < 64)
+				if (sDumpCount < 128)
 				{
 					sDumpCount++;
 					QString path = "surdump_" + QString::number(sDumpCount) + "_" + QString::number(size.width()) + "x" + QString::number(size.height()) + ".png";
