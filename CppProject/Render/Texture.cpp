@@ -81,6 +81,42 @@ namespace CppProject
 		}
 		return d3dSRVId;
 	}
+
+	// S136diag: staging readback of the GPU texture (same pattern as
+	// FrameBuffer::CopyData). Returns the live GPU content as RGBA8888.
+	QImage Texture::CopyToImage()
+	{
+		if (!d3dTex || !d3dSRVId)
+			return QImage();
+
+		D3D11_TEXTURE2D_DESC texDesc = {};
+		d3dTex->GetDesc(&texDesc);
+
+		// Mip 0 only: create a matching staging texture without the mip chain.
+		D3D11_TEXTURE2D_DESC stageDesc = texDesc;
+		stageDesc.MipLevels = 1;
+		stageDesc.Usage = D3D11_USAGE_STAGING;
+		stageDesc.BindFlags = 0;
+		stageDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		stageDesc.MiscFlags = 0;
+		ID3D11Texture2D* stagingTex = nullptr;
+		D3DCheckError(D3DDevice->CreateTexture2D(&stageDesc, nullptr, &stagingTex));
+		if (!stagingTex)
+			return QImage();
+
+		D3DContext->CopyResource(stagingTex, d3dTex);
+		D3D11_MAPPED_SUBRESOURCE mapped = {};
+		D3DCheckError(D3DContext->Map(stagingTex, 0, D3D11_MAP_READ, 0, &mapped));
+
+		QImage img(texDesc.Width, texDesc.Height, QImage::Format_RGBA8888);
+		const int rowBytes = texDesc.Width * 4;
+		for (int y = 0; y < (int)texDesc.Height; y++)
+			memcpy(img.bits() + y * rowBytes, (const uchar*)mapped.pData + y * mapped.RowPitch, rowBytes);
+
+		D3DContext->Unmap(stagingTex, 0);
+		stagingTex->Release();
+		return img;
+	}
 #else
 	Texture::Texture(const QImage& img)
 	{
@@ -121,6 +157,13 @@ namespace CppProject
 		}
 
 		return glTexId;
+	}
+
+	QImage Texture::CopyToImage()
+	{
+		// S136diag: GL branch - not needed for the D3D11 build; the size
+		// would have to be tracked separately for glGetTexImage.
+		return QImage();
 	}
 #endif
 }

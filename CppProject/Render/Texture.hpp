@@ -14,6 +14,10 @@ namespace CppProject
 		// Returns the unique ID of the texture and generate mipmaps if enabled.
 		IntType GetId();
 
+		// S136diag: CPU readback of the GPU texture (staging copy), for the
+		// bridge to sample the LIVE gpu content instead of a stale mirror.
+		QImage CopyToImage();
+
 	#if API_D3D11
 		ID3D11Texture2D* d3dTex = nullptr;
 		ID3D11ShaderResourceView* d3dSRV = nullptr;

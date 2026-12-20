@@ -106,7 +106,6 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	typedef void (*XrCCFn)(double, double, double, double, double, double);
 	typedef void (*XrGrainVignetteFn)(double, double, double, double, double, double, double, double, double, double);
 	typedef void (*XrSetCullFn)(double);
-	typedef void (*XrSetBlendFn)(double, double); // S100: per-draw blend factors
 	static XrSetColorsExtFn s_setColorsExt = nullptr;
 	static XrSetOverlayFn s_setOverlay = nullptr;
 	static XrBloomFn s_setBloom = nullptr;
@@ -117,7 +116,6 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	static XrCCFn s_setCC = nullptr;
 	static XrGrainVignetteFn s_setGrainVignette = nullptr;
 	static XrSetCullFn s_setDrawCull = nullptr;
-	static XrSetBlendFn s_setDrawBlend = nullptr; // S100: optional (older dlls)
 	static int s_frameIndex = 0;
 
 	static bool LoadBridge()
@@ -166,8 +164,6 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	s_setCC = (XrCCFn)GetProcAddress(s_bridge, "xr_bridge_set_cc");
 	s_setGrainVignette = (XrGrainVignetteFn)GetProcAddress(s_bridge, "xr_bridge_set_grain_vignette");
 	s_setDrawCull = (XrSetCullFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_cull");
-	// S100: optional - absent in older dlls
-	s_setDrawBlend = (XrSetBlendFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_blend");
 		s_setDrawColor = (XrSetColorFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_color");
 		s_setDrawMix = (XrSetMixFn)GetProcAddress(s_bridge, "xr_bridge_set_draw_mix");
 		// S77: the item's keyframed scale (optional; absent in older dlls)
@@ -741,18 +737,6 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		return 0;
 	}
 
-	// S100: per-draw blend factors in GM bm_* units (native gpu_set_blendmode
-	// parity). Optional export - absent in older xr_bridge.dll builds.
-	RealType lib_xr_bridge_set_draw_blend(RealType src, RealType dst)
-	{
-		if (s_setDrawBlend)
-		{
-			s_setDrawBlend((double)src, (double)dst);
-			return 1;
-		}
-		return 0;
-	}
-
 	// S36: scene lights + camera post, read DIRECTLY from the engine globals
 	// (app_update_animate fills background_light_data every frame; light 0 =
 	// the sun, lights 1+ = point/spot lights). Optional export.
@@ -829,6 +813,33 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			{
 				s_uploadedTex.insert(key);
 				XrUploadQImage(fr->pageLoc->page->image, key);
+				// S136diag: dump the page mirror AND the live D3D11 page
+				// texture side by side, to prove whether the mirror is the
+				// stale copy (issue #1 root cause).
+				static int sPageProbe = -1;
+				if (sPageProbe < 0)
+				{
+					char envBuf[8] = {};
+					GetEnvironmentVariableA("XR_PAGE_DUMP", envBuf, sizeof(envBuf));
+					sPageProbe = (QString(envBuf) == "1") ? 1 : 0;
+				}
+				if (sPageProbe == 1 && fr->pageLoc->page->GetTexture())
+				{
+					static int sProbeCount = 0;
+					if (sProbeCount < 4)
+					{
+						sProbeCount++;
+						QString base = "pageprobe_" + QString::number(sProbeCount);
+						fr->pageLoc->page->image.save(base + "_mirror.png");
+						QImage dx = fr->pageLoc->page->GetTexture()->CopyToImage();
+						dx.save(base + "_dx11.png");
+						XrDiag("pageprobe: mirror " +
+							std::to_string(fr->pageLoc->page->image.width()) + "x" +
+							std::to_string(fr->pageLoc->page->image.height()) +
+							", dx11 " + std::to_string(dx.width()) + "x" +
+							std::to_string(dx.height()));
+					}
+				}
 			}
 			// S4b: vbuffer UVs are sprite-relative 0-1; pass the sprite's
 			// page uvRect so the DLL can map them onto the atlas (the old
@@ -836,21 +847,6 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			const UvRect& uv = fr->pageLoc->uvRect;
 			ux = (double)uv.x; uy = (double)uv.y;
 			uw = (double)uv.w; uh = (double)uv.h;
-		}
-		else if (!fr->image.isNull())
-		{
-			key = (uint64_t)(IntType)sid;
-			// S56 FIX: standalone sprites must re-upload on EVERY registration.
-			// MI paints some sprite images lazily (the eye pupil sheet is blank
-			// at first registration and gets painted later); the old once-only
-			// s_uploadedTex gate kept the first BLANK upload forever, so those
-			// draws sampled an all-transparent texture (the green pupil was
-			// invisible). The dll's S42 content-hash dedup makes an unchanged
-			// re-upload nearly free (hash check only).
-			XrUploadQImage(fr->image, key);
-			XrDiag("reg_shape: standalone sprite " + std::to_string(sid) +
-				" " + std::to_string(fr->image.width()) + "x" +
-				std::to_string(fr->image.height()));
 		}
 		if (!key)
 			return 0;
