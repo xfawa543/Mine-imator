@@ -92,7 +92,10 @@ namespace CppProject
 		D3D11_TEXTURE2D_DESC texDesc = {};
 		d3dTex->GetDesc(&texDesc);
 
-		// Mip 0 only: create a matching staging texture without the mip chain.
+		// Mip 0 only: create a 1-mip staging texture and copy JUST mip 0.
+		// CopyResource would require identical mip chains (the live texture
+		// has the full GENERATE_MIPS chain) and silently fail - the first
+		// probe returned a fully transparent readback for that reason.
 		D3D11_TEXTURE2D_DESC stageDesc = texDesc;
 		stageDesc.MipLevels = 1;
 		stageDesc.Usage = D3D11_USAGE_STAGING;
@@ -104,7 +107,10 @@ namespace CppProject
 		if (!stagingTex)
 			return QImage();
 
-		D3DContext->CopyResource(stagingTex, d3dTex);
+		D3D11_BOX box = {};
+		box.right = texDesc.Width;
+		box.bottom = texDesc.Height;
+		D3DContext->CopySubresourceRegion(stagingTex, 0, 0, 0, 0, d3dTex, 0, &box);
 		D3D11_MAPPED_SUBRESOURCE mapped = {};
 		D3DCheckError(D3DContext->Map(stagingTex, 0, D3D11_MAP_READ, 0, &mapped));
 
