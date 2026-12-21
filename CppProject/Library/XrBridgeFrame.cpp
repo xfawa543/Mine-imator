@@ -539,7 +539,12 @@ namespace CppProject
 			}
 			// S78h TRACE: per-tl draw-loop progress (crash at the camera cut
 			// frame ~174 - the last DRAW line before death names the tl).
-			if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
+			// S138h: XR_TLCENSUS=1 = log every draw of every frame with the
+			// tl's type - the DLL-side dumps can't see the type, and the
+			// blob's owner draw (texFor=145451) needs its identity + state
+			// pinned to compare against native (issue #1).
+			BoolType tlCensusOn = environment_get_variable("XR_TLCENSUS") == "1";
+			if (tlCensusOn || (s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
 			{
 				IntType traceFile = file_text_open_append(prefix + "_tlcensus.txt");
 				if (traceFile > IntType(0))
