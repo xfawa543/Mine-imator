@@ -147,8 +147,6 @@ namespace CppProject
 		extern RealType lib_xr_bridge_set_cc(RealType enabled, RealType contrast, RealType brightness, RealType saturation, RealType vibrance, RealType colorBurn);
 		extern RealType lib_xr_bridge_set_grain_vignette(RealType grainEnabled, RealType grainStrength, RealType grainSaturation, RealType grainSize, RealType grainTime, RealType vignetteEnabled, RealType vignetteRadius, RealType vignetteSoftness, RealType vignetteStrength, RealType vignetteColor);
 		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
-		// S100: per-draw blend factors (native blend_mode parity; optional).
-		extern RealType lib_xr_bridge_set_draw_blend(RealType src, RealType dst);
 		s_gmlFrame += IntType(1);
 		if (!s_bridgeReady)
 		{
@@ -437,37 +435,25 @@ namespace CppProject
 				continue;
 			if ((idArr(tl, value_inherit).Value(e_value_ALPHA) * IntType(1000)) == IntType(0))
 				continue;
-			// S110: native render_world_tl L16 - the non-renderable types
-			// return 0 before ANY drawing. WITHOUT this the AUDIO tl fell
-			// into the draw switch's default (shape) case and rendered as an
-			// OPAQUE BLACK textured quad (its 1000x1000 unpainted texture
-			// canvas) stuck at the composed position = the black face-cover
-			// and the "stripes" over the eyes in EVERY export since the
-			// first. The same list as native's L16 guard.
-			{
-				IntType st = idVar(tl, type);
-				if (st == e_tl_type_CHARACTER || st == e_tl_type_SPECIAL_BLOCK ||
-					st == e_tl_type_FOLDER || st == e_tl_type_BACKGROUND ||
-					st == e_tl_type_AUDIO || st == e_tl_type_PATH_POINT ||
-					st == e_tl_type_CAMERA || st == e_tl_type_SPOT_LIGHT ||
-					st == e_tl_type_POINT_LIGHT || st == e_tl_type_PARTICLE_SPAWNER ||
-					st == e_tl_type_LIGHT_SOURCE)
-					continue;
-			}
 			// S4q: HQ/LQ hide flags (the export-only hiding layer).
 			if ((global::_app->exportmovie_high_quality > 0 && idVar(tl, hq_hiding) > 0) || (!(global::_app->exportmovie_high_quality > 0) && idVar(tl, lq_hiding) > 0))
 				continue;
 			// S4u: the timeline eye toggle (hide=true tls never render).
 			if (idVar(tl, hide) > 0 && !global::render_hidden)
 				continue;
-			// S105: the S56 skip is REMOVED. It dropped glow-only tls from the
-			// ONLY render_list iteration - the backend's COLOR_GLOW pass draws
-			// glowMode>0 queue entries, so a skipped tl never reached the glow
-			// pass either: the dark-scene glow (the glowing pupils, the R/G/B
-			// beams) was lost entirely (the fully-black f450/f150 scenes vs
-			// native's lit ones). Glow-only tls are now QUEUED with
-			// onlyGlow=1: the backend skips them in the main pass and draws
-			// them in its glow pass - exact native render_world_tl semantics.
+			// S138c: the render_world_tl visibility gate (native Gml_Scripts_51
+			// L1002 + L1034) - without it, tls the native renderer SKIPS
+			// (render_visible=false) get drawn here as their raw state: the
+			// picture quad (mixPct=1 -> mixCol black) painted a solid black
+			// rectangle over the lit wall (issue #1's black band).
+			if (!idVar(tl, render_visible))
+				continue;
+			if ((idArr(tl, value_inherit).Value(e_value_ALPHA) * IntType(1000)) == IntType(0))
+				continue;
+			// S56: glow objects with only_render_glow render ONLY in the
+			// COLOR_GLOW pass, never in the main color pass.
+			if (idVar(tl, glow) > 0 && idVar(tl, only_render_glow) > 0)
+				continue;
 			// S83b: per-object culling. The mesh windings differ per builder
 			// (empirical): the eyelid CUBES need cull FRONT (the blocking
 			// wall is CCW - culling it reveals the pupil); the SURFACE/shape
@@ -533,53 +519,33 @@ namespace CppProject
 				}
 			}
 			// S53c/S56: the whole per-tl draw state in ONE call + glow state.
-			// S105: native render_world_tl L1006 - ONLY (glow>0 &&
-			// only_render_glow>0) tls are main-pass-skipped (they render in
-			// the COLOR_GLOW pass); a glow==0 tl renders in MAIN even with
-			// only_render_glow (the Yo right hand - the S88b case). The
-			// backend skips onlyGlow queue entries in the main pass and draws
-			// them in its glow pass, so onlyGlowF=1 is correct whenever
-			// glow>0 - the old XFAWA_GLOW=0 fallback (onlyGlowF=0 for all
-			// only_render_glow tls) wrongly main-drew glow-only tls when the
-			// pass was off and is gone together with the S56 skip.
-			RealType glowF = (idVar(tl, glow) > 0) ? IntType(1) : IntType(0);
-			RealType onlyGlowF = (glowF > IntType(0) && idVar(tl, only_render_glow) > 0) ? IntType(1) : IntType(0);
+			RealType glowF = IntType(0);
+			if (idVar(tl, glow) > 0)
+				glowF = IntType(1);
+			RealType onlyGlowF = IntType(0);
+			if (idVar(tl, only_render_glow) > 0)
+			{
+				// S88b: with the glow pass OFF (XFAWA_GLOW=0) the dll drops
+				// onlyGlow draws - the Yo model's RIGHT HAND
+				// (only_render_glow=true, glow=false) rendered NOTHING while
+				// the left hand (only_render_glow=false) was fine. With no
+				// glow pass to isolate it into, emit the tl as a NORMAL
+				// draw: the base mesh is what the viewer should see.
+				static RealType s_glowPassOn = -RealType(1);
+				if (s_glowPassOn < RealType(0))
+				{
+					StringType eg = environment_get_variable("XFAWA_GLOW");
+					s_glowPassOn = (eg == "0") ? RealType(0) : RealType(1);
+				}
+				if (s_glowPassOn > RealType(0))
+					onlyGlowF = IntType(1);
+			}
 			lib_xr_bridge_set_draw_state(clamp(idArr(tl, value_inherit).Value(e_value_ALPHA), IntType(0), IntType(1)), idArr(tl, value_inherit).Value(e_value_RGB_MUL), idArr(tl, value_inherit).Value(e_value_MIX_COLOR), idArr(tl, value_inherit).Value(e_value_MIX_PERCENT), idArr(tl, value_inherit).Value(e_value_EMISSIVE));
 							// S83: per-draw color transforms (native uColorsExt block, shader_color_fog_lights)
 							lib_xr_bridge_set_draw_colors_ext(
 								idArr(tl, value_inherit).Value(e_value_RGB_ADD), idArr(tl, value_inherit).Value(e_value_RGB_SUB),
 								idArr(tl, value_inherit).Value(e_value_HSB_ADD), idArr(tl, value_inherit).Value(e_value_HSB_SUB), idArr(tl, value_inherit).Value(e_value_HSB_MUL));
 			lib_xr_bridge_set_draw_state_glow(glowF, onlyGlowF, idVar(tl, glow_texture), idArr(tl, value_inherit).Value(e_value_GLOW_COLOR));
-			// S100: per-draw blend (native render_world_tl L1110-1125). A
-			// non-"normal" blend_mode resolves through blend_mode_map exactly
-			// like native gpu_set_blendmode and sets the GL blend for this
-			// draw; "normal" (and unknown modes) keep the default. Without
-			// this, additive tls (the meme's R/G/B light beams) draw with the
-			// default alpha blend: their coplanar siblings z-fight per MSAA
-			// sample and produce the fine RGB stripe noise over the face.
-			{
-				StringType bm = idVar(tl, blend_mode);
-				if (bm != /*"normal"*/ STR(603))
-				{
-					VarType blend = DsMap(global::blend_mode_map).Value(bm);
-					RealType bsrc = 0, bdst = 0;
-					if (is_array(blend))
-					{
-						bsrc = (RealType)(IntType)blend.Value(IntType(0));
-						bdst = (RealType)(IntType)blend.Value(IntType(1));
-					}
-					else
-					{
-						IntType bmId = (IntType)blend;
-						if (bmId == bm_add) { bsrc = bm_src_alpha; bdst = bm_one; }
-						else if (bmId == bm_subtract) { bsrc = bm_zero; bdst = bm_inv_src_color; }
-						else if (bmId == bm_max) { bsrc = bm_src_alpha; bdst = bm_inv_src_color; }
-					}
-					lib_xr_bridge_set_draw_blend(bsrc, bdst);
-				}
-				else
-					lib_xr_bridge_set_draw_blend(0, 0);
-			}
 			VarType t = idVar(tl, type);
 			MatrixType m = idMat(tl, matrix_render);
 			// S4: per-frame texture lookup. BODYPART is keyed per SHAPE inside
@@ -795,19 +761,8 @@ namespace CppProject
 													RealType wxb = wmat92.Real(IntType(0)) * wmat92.Real(IntType(0)) + wmat92.Real(IntType(1)) * wmat92.Real(IntType(1)) + wmat92.Real(IntType(2)) * wmat92.Real(IntType(2));
 													RealType wyb = wmat92.Real(IntType(4)) * wmat92.Real(IntType(4)) + wmat92.Real(IntType(5)) * wmat92.Real(IntType(5)) + wmat92.Real(IntType(6)) * wmat92.Real(IntType(6));
 													RealType wzb = wmat92.Real(IntType(8)) * wmat92.Real(IntType(8)) + wmat92.Real(IntType(9)) * wmat92.Real(IntType(9)) + wmat92.Real(IntType(10)) * wmat92.Real(IntType(10));
-													// S92e FIX: idVar()/idArr() on these members FATALs
-													// in GetVarRef (the f173 crashes) - once ANY code
-													// touches a member through a typed getter, the
-													// memberMap registers its dynamic type and every
-													// OTHER getter type-checks against it forever
-													// ("expected Variant, actual: Array"). The
-													// keyframe-values members are registered ARRAY_t,
-													// keyframe_current/next INTEGER_t. Bypass the
-													// memberMap entirely: direct obj_timeline member
-													// access, guarded with the VarType's own IsArray().
-													obj_timeline* wobj92 = ObjType(obj_timeline, walk92);
-													VarType& wval92 = wobj92->value;
-													sSpikeFile << " [" << string(walk92).ToStdString() << " basis=(" << sqrt(wxb) << "," << sqrt(wyb) << "," << sqrt(wzb) << ") sca=(" << string(wval92.Value(e_value_SCA_X)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Y)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Z)).ToStdString() << ") vdef=" << string(wobj92->value_default.Value(e_value_SCA_Y)).ToStdString() << " kfc=" << (wobj92->keyframe_current_values.IsArray() ? string(wobj92->keyframe_current_values.Value(e_value_SCA_Y)).ToStdString() : "null") << " kfn=" << (wobj92->keyframe_next_values.IsArray() ? string(wobj92->keyframe_next_values.Value(e_value_SCA_Y)).ToStdString() : "null") << " kfcid=" << string(wobj92->keyframe_current).ToStdString() << " kfnid=" << string(wobj92->keyframe_next).ToStdString() << "]";
+													VarType wval92 = idVar(walk92, value);
+													sSpikeFile << " [" << string(walk92).ToStdString() << " basis=(" << sqrt(wxb) << "," << sqrt(wyb) << "," << sqrt(wzb) << ") sca=(" << string(wval92.Value(e_value_SCA_X)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Y)).ToStdString() << "," << string(wval92.Value(e_value_SCA_Z)).ToStdString() << ")]";
 													walk92 = idVar(walk92, parent);
 												}
 												sSpikeFile << "\n";
@@ -1306,28 +1261,26 @@ namespace CppProject
 							ires = global::mc_res;
 						if (idInt(ires, item_sheet_texture) != null_)
 						{
-							// S111: the PAINTED sheet surface beats the PNG file.
-							// The S56w path read the FILE (the striped
-							// placeholder template) and always succeeded, so
-							// the surface MI painted at runtime never reached
-							// the eyes: the eye quads sampled the template's
-							// placeholder rows = the fine horizontal stripes
-							// over the eye sockets in EVERY export (the
-							// user's image: horizontal hatching over the
-							// sockets, green pupil on one side). reg_shape
-							// re-uploads the sprite's frame image every
-							// registration (the S56 fix) = the painted
-							// whites/pupils; the PNG file is only the
-							// fallback for the blank-GM-mirror case.
-							BoolType uploaded = false;
-							VarType ispr = idInt(ires, item_sheet_texture);
-							if (ispr > IntType(0) && sprite_exists(ispr))
-								uploaded = (lib_xr_bridge_reg_shape(rtl, ispr) > RealType(0));
-							if (!uploaded)
+							// S56w: register the item sheet DIRECTLY FROM ITS PNG
+							// FILE (the GM texture-page mirror is blank).
+							// S78r: the draw rect must be IDENTITY (0,0,1,1) -
+							// the item mesh's baked UVs are already SHEET-ABSOLUTE
+							// (render_generate_item bakes t = slottex..slottex +
+							// 1/16; measured f597 d2 rawUV=(0.3125,0)..(0.375,0)
+							// = cell 5) and the texture = the whole sheet PNG,
+							// so the dll bake (final = ux + raw*uw) must pass
+							// them through untouched. The S57 inverse rect
+							// (-col,-row,gwid,ghei) mapped the cell UVs onto
+							// [0,1] = the whole 16x16 sheet (the stripe noise
+							// over the eye whites); S78p's cell rect assumed
+							// 0..1 mesh UVs and would squeeze the design into
+							// 1/256 of the sheet (never deployed, also wrong).
+							BoolType ok = lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), RealType(0), RealType(0), RealType(1), RealType(1));
+							if (!ok)
 							{
-								// S78r: the draw rect stays IDENTITY (0,0,1,1) -
-								// the item mesh's baked UVs are sheet-absolute.
-								lib_xr_bridge_reg_png(rtl, global::_app->project_folder + "/" + string(idVar(ires, filename)), RealType(0), RealType(0), RealType(1), RealType(1));
+								VarType ispr = idInt(ires, item_sheet_texture);
+								if (ispr > IntType(0) && sprite_exists(ispr))
+									lib_xr_bridge_reg_shape(rtl, ispr);
 							}
 						}
 						else
