@@ -446,10 +446,32 @@ namespace CppProject
 			// (render_visible=false) get drawn here as their raw state: the
 			// picture quad (mixPct=1 -> mixCol black) painted a solid black
 			// rectangle over the lit wall (issue #1's black band).
-			if (!idVar(tl, render_visible))
-				continue;
-			if ((idArr(tl, value_inherit).Value(e_value_ALPHA) * IntType(1000)) == IntType(0))
-				continue;
+			// S138c2: computed FRESH per tl_get_visible() (Gml_Scripts_66
+			// L922) - render_start does NOT run in the XR flow (the bridge
+			// replaced the pipeline entry; S33 calls render_update_text/item
+			// manually), so the render_visible member holds the LAST native
+			// render's value and must not be trusted.
+			{
+				bool visOk = true;
+				if (global::render_view_current != null_)
+				{
+					if (!idArr(tl, value_inherit).Value(e_value_VISIBLE))
+						visOk = false;
+					else if (idVar(tl, hide) > 0 && !global::render_hidden)
+						visOk = false;
+					else if (global::_app->exportmovie_high_quality > 0)
+					{
+						if (idVar(tl, hq_hiding) > 0)
+							visOk = false;
+					}
+					else if (idVar(tl, lq_hiding) > 0)
+						visOk = false;
+				}
+				if (!visOk)
+					continue;
+				if ((idArr(tl, value_inherit).Value(e_value_ALPHA) * IntType(1000)) == IntType(0))
+					continue;
+			}
 			// S56: glow objects with only_render_glow render ONLY in the
 			// COLOR_GLOW pass, never in the main color pass.
 			if (idVar(tl, glow) > 0 && idVar(tl, only_render_glow) > 0)
