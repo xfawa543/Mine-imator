@@ -186,6 +186,15 @@ namespace CppProject
 		lib_xr_bridge_set_lights_app();
 		// S4b: per-frame per-type texture registration (native-equivalent).
 		xr_bridge_register_textures(self);
+		// S138d: re-push ALL texture pages AFTER the lazy paints. auto_tex
+		// runs ONCE at init (before any paint landed) and the registration
+		// loop only covers BODYPART/BLOCK/SCENERY/ITEM - a PICTURE tl's page
+		// stayed frozen at the init-time snapshot: its texels were still
+		// alpha=0, the quad discarded, and the background showed through
+		// (issue #1). The dll's content-hash dedupe makes unchanged pages
+		// nearly free; changed pages get a fresh GL name with the CURRENT
+		// D3D content (S138b pushes the live GPU readback, not the mirror).
+		lib_xr_bridge_auto_tex();
 		if (profOn) { s_profReg += current_time() - pt; pt = current_time(); }
 
 		// Camera (GML L73-80 + render_update_camera's Camera Shake).
