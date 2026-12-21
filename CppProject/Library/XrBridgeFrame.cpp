@@ -585,6 +585,39 @@ namespace CppProject
 				if (s_glowPassOn > RealType(0))
 					onlyGlowF = IntType(1);
 			}
+			// S138k FINAL PROBE: the blob quad's (tl 145451) complete state
+			// per frame - raw values vs inherited vs the parent chain, plus
+			// the matrix. The native reference = the SAME engine values at
+			// the same marker; any divergence here = the XR flow's state bug.
+			if (tl == IntType(145451))
+			{
+				MatrixType pm = idMat(tl, matrix_render);
+				VarType parent = idVar(tl, parent);
+				RealType rawA = -1, rawM = -1, inhA = -1, inhM = -1, parM = -2;
+				rawA = idArr(tl, value).Value(e_value_ALPHA);
+				rawM = idArr(tl, value).Value(e_value_MIX_PERCENT);
+				inhA = idArr(tl, value_inherit).Value(e_value_ALPHA);
+				inhM = idArr(tl, value_inherit).Value(e_value_MIX_PERCENT);
+				if (parent != null_ && !is_undefined(parent))
+					parM = idArr(parent, value_inherit).Value(e_value_MIX_PERCENT);
+				StringType st = "STATE145 f=" + string(s_gmlFrame) + " marker=" + string(global::_app->timeline_marker)
+					+ " type=" + string(idVar(tl, type)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE))
+					+ " rawA=" + string(rawA) + " inhA=" + string(inhA)
+					+ " rawM=" + string(rawM) + " inhM=" + string(inhM) + " parentM=" + string(parM)
+					+ " emis=" + string(idArr(tl, value_inherit).Value(e_value_EMISSIVE))
+					+ " rgbAdd=" + string(idArr(tl, value_inherit).Value(e_value_RGB_ADD))
+					+ " m=(" + string(pm.Real(IntType(12))) + "," + string(pm.Real(IntType(13))) + "," + string(pm.Real(IntType(14))) + ")"
+					+ " mx=(" + string(pm.Real(IntType(0))) + "," + string(pm.Real(IntType(1))) + "," + string(pm.Real(IntType(2))) + ")"
+					+ " my=(" + string(pm.Real(IntType(4))) + "," + string(pm.Real(IntType(5))) + "," + string(pm.Real(IntType(6))) + ")"
+					+ " mz=(" + string(pm.Real(IntType(8))) + "," + string(pm.Real(IntType(9))) + "," + string(pm.Real(IntType(10))) + ")";
+				IntType sf = file_text_open_append(prefix + "_state145.txt");
+				if (sf > IntType(0))
+				{
+					file_text_write_string(sf, st);
+					file_text_writeln(sf);
+					file_text_close(sf);
+				}
+			}
 			lib_xr_bridge_set_draw_state(clamp(idArr(tl, value_inherit).Value(e_value_ALPHA), IntType(0), IntType(1)), idArr(tl, value_inherit).Value(e_value_RGB_MUL), idArr(tl, value_inherit).Value(e_value_MIX_COLOR), idArr(tl, value_inherit).Value(e_value_MIX_PERCENT), idArr(tl, value_inherit).Value(e_value_EMISSIVE));
 							// S83: per-draw color transforms (native uColorsExt block, shader_color_fog_lights)
 							lib_xr_bridge_set_draw_colors_ext(
