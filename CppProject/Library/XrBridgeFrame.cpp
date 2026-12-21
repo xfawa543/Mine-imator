@@ -604,12 +604,19 @@ namespace CppProject
 				inhM = idArr(tl, value_inherit).Value(e_value_MIX_PERCENT);
 				if (parent != null_ && !is_undefined(parent))
 					parM = idArr(parent, value_inherit).Value(e_value_MIX_PERCENT);
+				// S138l: the shape texture = temp_get_shape_tex(TEXTURE_OBJ) -
+				// if the texture obj is a CAMERA tl, the texture = its LIVE
+				// render target (the picture-in-picture!). Log the chain.
+				VarType texobj = temp_get_shape_texobj(ScopeAny(self), idArr(tl, value_inherit).Value(e_value_TEXTURE_OBJ));
+				StringType texDesc = "null";
+				if (texobj != null_ && !is_undefined(texobj))
+					texDesc = "id=" + string(texobj) + " type=" + string(idVar(texobj, type));
 				StringType st = "STATE145 f=" + string(s_gmlFrame) + " marker=" + string(global::_app->timeline_marker)
 					+ " type=" + string(idVar(tl, type)) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE))
 					+ " rawA=" + string(rawA) + " inhA=" + string(inhA)
 					+ " rawM=" + string(rawM) + " inhM=" + string(inhM) + " parentM=" + string(parM)
 					+ " emis=" + string(idArr(tl, value_inherit).Value(e_value_EMISSIVE))
-					+ " rgbAdd=" + string(idArr(tl, value_inherit).Value(e_value_RGB_ADD))
+					+ " rgbAdd=" + string(idArr(tl, value_inherit).Value(e_value_RGB_ADD)) + " tex=" + texDesc
 					+ " m=(" + string(pm.Real(IntType(12))) + "," + string(pm.Real(IntType(13))) + "," + string(pm.Real(IntType(14))) + ")"
 					+ " mx=(" + string(pm.Real(IntType(0))) + "," + string(pm.Real(IntType(1))) + "," + string(pm.Real(IntType(2))) + ")"
 					+ " my=(" + string(pm.Real(IntType(4))) + "," + string(pm.Real(IntType(5))) + "," + string(pm.Real(IntType(6))) + ")"
