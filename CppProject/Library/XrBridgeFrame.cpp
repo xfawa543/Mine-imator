@@ -594,8 +594,12 @@ namespace CppProject
 				MatrixType pm = idMat(tl, matrix_render);
 				VarType parent = idVar(tl, parent);
 				RealType rawA = -1, rawM = -1, inhA = -1, inhM = -1, parM = -2;
-				rawA = idArr(tl, value).Value(e_value_ALPHA);
-				rawM = idArr(tl, value).Value(e_value_MIX_PERCENT);
+				// tl.value is a VARIANT member holding an array - idArr FATALs
+				// ("expected Array, actual: Variant"); the pattern for those is
+				// array_copy_1d(idVar(...)) (the same as the matrix at L199).
+				ArrType tval = array_copy_1d(idVar(tl, value));
+				rawA = tval.Value(e_value_ALPHA);
+				rawM = tval.Value(e_value_MIX_PERCENT);
 				inhA = idArr(tl, value_inherit).Value(e_value_ALPHA);
 				inhM = idArr(tl, value_inherit).Value(e_value_MIX_PERCENT);
 				if (parent != null_ && !is_undefined(parent))
