@@ -1142,6 +1142,22 @@ namespace CppProject
 					}
 					if (idVar(tl, temp) != null_ && !is_undefined(idVar(idVar(tl, temp), shape_vbuffer)))
 					{
+						// S138m: native parity for the default-case shape draw.
+						// 1) An EMPTY shape vbuffer draws nothing in native
+						//    (render_world_shape of a 0-vert vbuffer = no
+						//    triangles) - the bridge drew the STALE cached
+						//    verts instead (the S83-era "same-named surface
+						//    objects skip the draw" note).
+						if (vbuffer_is_empty(idVar(idVar(tl, temp), shape_vbuffer)))
+							break;
+						// 2) The texture: native temp_get_shape_tex with a
+						// null TEXTURE_OBJ falls back to global::shape_texture
+						// = texture_sprite(ID_spr_shape) (the default shape
+						// sprite) - NOT the page texture the registry bound.
+						// The bridge's page binding turned this quad black
+						// (issue #1's final layer).
+						if (idArr(tl, value_inherit).Value(e_value_TEXTURE_OBJ) == null_)
+							lib_xr_bridge_reg_shape(tl * IntType(16) + IntType(1), ID_spr_shape);
 						// S4h: render_world_shape applies face_camera ONLY for
 						// SURFACE shapes (cubes/cylinders ignore it).
 						if (idVar(idVar(tl, temp), type) == e_temp_type_SURFACE && idVar(idVar(tl, temp), shape_face_camera) > 0)
