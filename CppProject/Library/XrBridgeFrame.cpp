@@ -439,17 +439,15 @@ namespace CppProject
 					}
 				}
 			}
-			// S138i: THE #1 FIX - the type gate. Native render_world_tl's
-			// switch (Gml_Scripts_51 L1175-1303) draws ONLY BODYPART /
-			// SCENERY / BLOCK / ITEM / TEXT / MODEL / PATH / SHAPE /
-			// PARTICLE_SPAWNER - there is NO SURFACE case: SURFACE tls
-			// (runtime render targets, the meme's overlay layers) are never
-			// part of the world pass. The bridge drew them: a near-camera
-			// SURFACE quad (mixPct=1, black texels) painted a solid black
-			// rectangle over the lit wall, and the flash surfaces painted
-			// the red masses (issue #1's black/red patchwork).
-			if (idVar(tl, type) == e_tl_type_SURFACE)
-				continue;
+			// S138i: the type gate - native render_world_tl's switch has NO
+			// SURFACE case, BUT its DEFAULT case (Gml_Scripts_51 L1276-1294)
+			// renders unlisted types via render_world_shape (the temp's
+			// shape_vbuffer + shape texture + SURFACE face_camera). So
+			// SURFACE tls DO render - through the SHAPE path below (the
+			// default case here routes there). Do NOT skip them: the meme's
+			// overlay layers (the red/black flashes) live on SURFACE tls;
+			// skipping them removed legitimate scene content (the S138i
+			// over-correction - "误伤平民").
 			// S4k: native visibility culling (render_world_tl L22 + L71).
 			if (!idArr(tl, value_inherit).Value(e_value_VISIBLE))
 				continue;
