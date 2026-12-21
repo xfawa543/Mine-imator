@@ -431,25 +431,27 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	};
 	static std::unordered_map<IntType, XrRegLast> s_regLast;
 
-	// S138: page uploads are VERSION-TRACKED, not once-only. Pages keep
-	// changing during the session (sprites packed after the first frame,
-	// lazy repaints); a GL page frozen at its first upload renders the
-	// FIRST occupants' texels under every later sprite (the red/black
-	// patchwork of issue #1). The dll's content-hash dedupe makes an
-	// unchanged re-push nearly free; a changed page gets a fresh GL name.
-	static std::unordered_map<uint64_t, uint64_t> s_pushedPageVersion;
+	// S138b: the page push reads the LIVE D3D11 page texture, not the CPU
+	// mirror. The engine's lazy sprite paints (render_update_text/item and
+	// friends) update the GPU page texture DIRECTLY - the CPU mirror stays
+	// stale (the S56w blank-mirror family), so a mirror push froze the GL
+	// page at its pre-paint state: geometry sampling those regions hit
+	// alpha=0 texels, discarded, and the background showed through (the
+	// red/black patchwork of issue #1). The dll's content-hash dedupe
+	// makes an unchanged re-push nearly free; the 64MB readback costs
+	// ~2-4% of an export frame.
 	static bool XrPushPageIfCurrent(TexturePage* page, uint64_t key)
 	{
-		if (!page || page->image.isNull())
+		if (!page)
 			return false;
-		const uint64_t v = page->version;
-		auto it = s_pushedPageVersion.find(key);
-		if (it != s_pushedPageVersion.end() && it->second == v)
-			return false; // unchanged since the last push
-		if (!XrUploadQImage(page->image, key))
-			return false;
-		s_pushedPageVersion[key] = v;
-		return true;
+		Texture* tex = page->GetTexture();
+		if (tex)
+		{
+			QImage gpu = tex->CopyToImage();
+			if (!gpu.isNull())
+				return XrUploadQImage(gpu, key);
+		}
+		return XrUploadQImage(page->image, key); // mirror fallback
 	}
 
 	// ==== S4: AUTO texture - upload ALL pages + diagnostics ====
