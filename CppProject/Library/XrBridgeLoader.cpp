@@ -962,6 +962,41 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	// dedup in lib_xr_bridge_reg_shape kept the first render forever (the
 	// 15-18s credits never changed). Text textures are small.
 	RealType lib_xr_bridge_reg_shape_force(RealType shapeId, RealType spriteId)
+	{
+		if (!s_texUp || !s_regTex)
+			return 0;
+		const IntType sid = (IntType)spriteId;
+		if (sid <= 0)
+			return 0;
+		Sprite* spr = FindSprite(sid);
+		if (!spr || spr->frames.isEmpty())
+			return 0;
+		Sprite::Frame* fr = spr->frames[0];
+		uint64_t key = 0;
+		double ux = 0, uy = 0, uw = 1, uh = 1;
+		// S134: prefer the sprite's own image (see reg_shape).
+		if (!fr->image.isNull())
+		{
+			key = (uint64_t)(IntType)sid;
+			XrUploadQImage(fr->image, key);
+		}
+		else if (fr->pageLoc && fr->pageLoc->page)
+		{
+			key = (uint64_t)(size_t)fr->pageLoc->page;
+			XrUploadQImage(fr->pageLoc->page->image, key);
+			const UvRect& uv = fr->pageLoc->uvRect;
+			ux = (double)uv.x; uy = (double)uv.y;
+			uw = (double)uv.w; uh = (double)uv.h;
+		}
+		if (!key)
+			return 0;
+		if (s_regTex2)
+			s_regTex2((uint64_t)(IntType)shapeId, key, ux, uy, uw, uh);
+		else
+			s_regTex((uint64_t)(IntType)shapeId, key);
+		return 1;
+	}
+
 	// XR1FIX: register a TEXTURE id the way native's Shader::SubmitTexture
 	// resolves it. model_texture_map stores texture_create_square results;
 	// native binds such ids as RAW D3D SRV ids with identity UVs
@@ -1033,41 +1068,6 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		XrUploadQImage(img, key);
 		if (s_regTex2)
 			s_regTex2((uint64_t)(IntType)shapeId, key, 0.0, 0.0, 1.0, 1.0);
-		else
-			s_regTex((uint64_t)(IntType)shapeId, key);
-		return 1;
-	}
-
-	{
-		if (!s_texUp || !s_regTex)
-			return 0;
-		const IntType sid = (IntType)spriteId;
-		if (sid <= 0)
-			return 0;
-		Sprite* spr = FindSprite(sid);
-		if (!spr || spr->frames.isEmpty())
-			return 0;
-		Sprite::Frame* fr = spr->frames[0];
-		uint64_t key = 0;
-		double ux = 0, uy = 0, uw = 1, uh = 1;
-		// S134: prefer the sprite's own image (see reg_shape).
-		if (!fr->image.isNull())
-		{
-			key = (uint64_t)(IntType)sid;
-			XrUploadQImage(fr->image, key);
-		}
-		else if (fr->pageLoc && fr->pageLoc->page)
-		{
-			key = (uint64_t)(size_t)fr->pageLoc->page;
-			XrUploadQImage(fr->pageLoc->page->image, key);
-			const UvRect& uv = fr->pageLoc->uvRect;
-			ux = (double)uv.x; uy = (double)uv.y;
-			uw = (double)uv.w; uh = (double)uv.h;
-		}
-		if (!key)
-			return 0;
-		if (s_regTex2)
-			s_regTex2((uint64_t)(IntType)shapeId, key, ux, uy, uw, uh);
 		else
 			s_regTex((uint64_t)(IntType)shapeId, key);
 		return 1;
