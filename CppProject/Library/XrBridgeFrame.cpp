@@ -684,13 +684,13 @@ namespace CppProject
 							// 4. s >= array_length(model_part_shape_tex) (native skips shapes
 							//    beyond the built texture array - drawing them textures them
 							//    with whatever sprite the out-of-bounds read aliases).
-							if (idVar(idVar(tl, temp), model_shape_hide_list) != null_ && !is_undefined(idVar(idVar(tl, temp), model_shape_hide_list)) && ds_list_find_index(idInt(idVar(tl, temp), model_shape_hide_list), idVar(shape, description)) > -IntType(1))
+							if (idVar(idVar(tl, temp), model_shape_hide_list) != null_ && !is_undefined(idVar(idVar(tl, temp), model_shape_hide_list)) && ds_list_find_index(idInt(idVar(tl, temp), model_shape_hide_list), ObjType(obj_model_shape, shape)->description) > -IntType(1))
 								continue;
-							if ((idVar(shape, color_alpha) * IntType(1000)) == IntType(0))
+							if ((ObjType(obj_model_shape, shape)->color_alpha * IntType(1000)) == IntType(0))
 								continue;
-							if (idVar(shape, move_required))
+							if (ObjType(obj_model_shape, shape)->move_required)
 							{
-								if (!(abs(idVar(tl, value).Value(e_value_POS_X)) > idVar(shape, move_required_array).Value(X_) && abs(idVar(tl, value).Value(e_value_POS_Y)) > idVar(shape, move_required_array).Value(Y_) && abs(idVar(tl, value).Value(e_value_POS_Z)) > idVar(shape, move_required_array).Value(Z_)))
+								if (!(abs(idVar(tl, value).Value(e_value_POS_X)) > ObjType(obj_model_shape, shape)->move_required_array.Value(X_) && abs(idVar(tl, value).Value(e_value_POS_Y)) > ObjType(obj_model_shape, shape)->move_required_array.Value(Y_) && abs(idVar(tl, value).Value(e_value_POS_Z)) > ObjType(obj_model_shape, shape)->move_required_array.Value(Z_)))
 									continue;
 							}
 							ArrType xr1mptex = idArr(tl, model_part_shape_tex);
