@@ -25,10 +25,19 @@ namespace CppProject
 			if (e && e[0] == '1')
 			{
 				StringType spfx = environment_get_variable("XR_BRIDGE");
-				if (spfx != "" && spfx != "-1")
+				// NOTE: also fires when the bridge is disabled (XR_BRIDGE=-1):
+				// the native-flow ground truth needs the same log. The prefix
+				// is still a valid directory path in that flow.
+				if (spfx != "")
 				{
-					sFile.open(string(spfx).ToStdString() + "_nativeshape.txt", std::ios::app);
-					sOpen = sFile.is_open();
+					StringType dir = spfx;
+					if (dir == "-1")
+						dir = environment_get_variable("XR_NATIVE_SHAPE_DIR");
+					if (dir != "")
+					{
+						sFile.open(string(dir).ToStdString() + "_nativeshape.txt", std::ios::app);
+						sOpen = sFile.is_open();
+					}
 				}
 			}
 			else
