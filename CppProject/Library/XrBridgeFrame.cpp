@@ -61,6 +61,7 @@ namespace CppProject
 	// S133: file-scope externs for the ground pass (the same dll exports
 	// xr_bridge_frame declares locally).
 	extern RealType lib_xr_bridge_reg_shape(RealType shapeId, RealType spriteId);
+	extern RealType lib_xr_bridge_reg_texture(RealType shapeId, RealType textureId);
 	extern RealType lib_xr_bridge_set_draw_state(RealType alpha, RealType color, RealType mixColor, RealType mixPercent, RealType emissive);
 	extern RealType lib_xr_bridge_set_draw_colors_ext(RealType rgbAdd, RealType rgbSub, RealType hsbAdd, RealType hsbSub, RealType hsbMul);
 	extern RealType lib_xr_bridge_set_draw_state_glow(RealType glow, RealType onlyGlow, RealType glowTex, RealType glowColor);
@@ -1367,8 +1368,13 @@ namespace CppProject
 							// model's shape instance overwrite each other's
 							// skin registration (last writer won -> the yp86
 							// character rendered the default Steve skin).
-							if (rspr > IntType(0) && sprite_exists(rspr))
-								lib_xr_bridge_reg_shape(-(rtl * IntType(8388608) + shapeH), rspr);
+							// XR1FIX: model_part_shape_tex holds TEXTURE ids (texture_create results).
+							// Native binds them as raw D3D SRV ids; resolve through the texture
+							// path, NOT FindSprite (the asset-id space hits unrelated paged
+							// sprites - the giant character's limbs sampled a transparent black
+							// page region and alpha-discarded to the background = the black spot).
+							if (rspr > IntType(0))
+								lib_xr_bridge_reg_texture(-(rtl * IntType(8388608) + shapeH), rspr);
 							// S4c DIAG: per-shape vbuffer state (DLL-side, frame 900).
 							RealType dvb = -IntType(1);
 							RealType dst = IntType(0);

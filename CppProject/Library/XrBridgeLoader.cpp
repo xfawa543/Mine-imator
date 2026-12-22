@@ -962,6 +962,82 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	// dedup in lib_xr_bridge_reg_shape kept the first render forever (the
 	// 15-18s credits never changed). Text textures are small.
 	RealType lib_xr_bridge_reg_shape_force(RealType shapeId, RealType spriteId)
+	// XR1FIX: register a TEXTURE id the way native's Shader::SubmitTexture
+	// resolves it. model_texture_map stores texture_create_square results;
+	// native binds such ids as RAW D3D SRV ids with identity UVs
+	// (TexturePageLocation::Find misses: pageLoc ids start at 1e6). The old
+	// path fed the same number to FindSprite (the ASSET-id space) and hit an
+	// unrelated paged sprite whose page region is transparent black - the
+	// giant character's limbs alpha-discarded to the black background
+	// (issue #1's black spot at m1464).
+	RealType lib_xr_bridge_reg_texture(RealType shapeId, RealType textureId)
+	{
+		if (!s_texUp || !s_regTex)
+			return 0;
+		const IntType tid = (IntType)textureId;
+		if (tid <= 0)
+			return 0;
+
+		QImage img;
+		if (Texture::d3dIdSRVMap.contains(tid))
+		{
+			ID3D11ShaderResourceView* srv = Texture::d3dIdSRVMap.value(tid);
+			ID3D11Resource* res = nullptr;
+			ID3D11Texture2D* tex2d = nullptr;
+			if (srv)
+				srv->GetResource(&res);
+			if (res)
+			{
+				res->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&tex2d);
+				res->Release();
+			}
+			if (tex2d)
+			{
+				D3D11_TEXTURE2D_DESC desc = {};
+				tex2d->GetDesc(&desc);
+				D3D11_TEXTURE2D_DESC stageDesc = desc;
+				stageDesc.MipLevels = 1;
+				stageDesc.Usage = D3D11_USAGE_STAGING;
+				stageDesc.BindFlags = 0;
+				stageDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+				stageDesc.MiscFlags = 0;
+				ID3D11Texture2D* stagingTex = nullptr;
+				if (SUCCEEDED(D3DDevice->CreateTexture2D(&stageDesc, nullptr, &stagingTex)) && stagingTex)
+				{
+					D3D11_BOX box = {};
+					box.right = desc.Width;
+					box.bottom = desc.Height;
+					box.back = 1; // 2D copy: back MUST be >= 1 or the copy no-ops
+					D3DContext->CopySubresourceRegion(stagingTex, 0, 0, 0, 0, tex2d, 0, &box);
+					D3D11_MAPPED_SUBRESOURCE mapped = {};
+					if (SUCCEEDED(D3DContext->Map(stagingTex, 0, D3D11_MAP_READ, 0, &mapped)))
+					{
+						img = QImage((int)desc.Width, (int)desc.Height, QImage::Format_RGBA8888);
+						const int rowBytes = (int)desc.Width * 4;
+						for (int y = 0; y < (int)desc.Height; y++)
+							memcpy(img.bits() + y * rowBytes, (const uchar*)mapped.pData + y * mapped.RowPitch, rowBytes);
+						D3DContext->Unmap(stagingTex, 0);
+					}
+					stagingTex->Release();
+				}
+				tex2d->Release();
+			}
+		}
+		if (img.isNull())
+			return 0; // no such texture: the draw white-falls-back like native's untextured default
+
+		// Standalone upload under the texture id, identity rect - the same
+		// texture + UVs native binds for this draw. The dll's content-hash
+		// dedupe makes the per-frame re-upload nearly free.
+		const uint64_t key = (uint64_t)tid;
+		XrUploadQImage(img, key);
+		if (s_regTex2)
+			s_regTex2((uint64_t)(IntType)shapeId, key, 0.0, 0.0, 1.0, 1.0);
+		else
+			s_regTex((uint64_t)(IntType)shapeId, key);
+		return 1;
+	}
+
 	{
 		if (!s_texUp || !s_regTex)
 			return 0;
