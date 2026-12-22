@@ -337,6 +337,23 @@ namespace CppProject
 				camv.Value(e_value_CAM_VIGNETTE_STRENGTH),
 				camv.Value(e_value_CAM_VIGNETTE_COLOR));
 		}
+		// XR1FIX: native render_start refreshes render_visible for EVERY
+		// timeline right before render_world (render_start.gml L46-48:
+		// "with (obj_timeline) render_visible = tl_get_visible()"). The
+		// bridge replaced the pipeline entry, so render_visible stayed at
+		// the LAST native render's value (the editor preview). Two
+		// consumers break on the stale value:
+		// 1. app_update_animate's texture invalidation gates
+		//    render_update_tl_resource() on render_visible - with it
+		//    stale-false, model_part_shape_tex[] never rebuilds when the
+		//    timeline animates a bodypart's TEXTURE_OBJ, and the draw
+		//    path keeps registering the PREVIOUS timeline state's
+		//    texture (the giant character's limbs sampled a black page
+		//    region = issue #1's black spot at m1464).
+		// 2. the S138c2 visibility gate already reads it fresh - this
+		//    refresh also makes that gate truly per-frame.
+		withAll (obj_timeline, global::_app->id)
+			self->render_visible = tl_get_visible(ScopeAny(self));
 		bool sGroundDrawn = false;
 		for (IntType i = IntType(0); i < ds_list_size(global::render_list); i++)
 		{
@@ -657,6 +674,28 @@ namespace CppProject
 						for (IntType si = IntType(0); si < shapeCount; si++)
 						{
 							VarType shape = DsList(idInt(idVar(tl, model_part), shape_list)).Value(si);
+							// XR1FIX: the four native render_world_model_part shape guards
+							// (Gml_Scripts_51 render_world_model_part L255-277) - the bridge's
+							// draw loop had NONE of them and drew shapes native SKIPS:
+							// 1. the shape-hidden list (native skips shapes named in it);
+							// 2. shape.color_alpha == 0 (native skips transparent shapes);
+							// 3. the shape.move_required gate (bend/grip animation shapes
+							//    only render when the part moves past their threshold);
+							// 4. s >= array_length(model_part_shape_tex) (native skips shapes
+							//    beyond the built texture array - drawing them textures them
+							//    with whatever sprite the out-of-bounds read aliases).
+							if (idVar(idVar(tl, temp), model_shape_hide_list) != null_ && !is_undefined(idVar(idVar(tl, temp), model_shape_hide_list)) && ds_list_find_index(idInt(idVar(tl, temp), model_shape_hide_list), idVar(shape, description)) > -IntType(1))
+								continue;
+							if ((idVar(shape, color_alpha) * IntType(1000)) == IntType(0))
+								continue;
+							if (idVar(shape, move_required))
+							{
+								if (!(abs(idVar(tl, value).Value(e_value_POS_X)) > idVar(shape, move_required_array).Value(X_) && abs(idVar(tl, value).Value(e_value_POS_Y)) > idVar(shape, move_required_array).Value(Y_) && abs(idVar(tl, value).Value(e_value_POS_Z)) > idVar(shape, move_required_array).Value(Z_)))
+									continue;
+							}
+							ArrType xr1mptex = idArr(tl, model_part_shape_tex);
+							if (si > xr1mptex.Size() - 1)
+								continue;
 							VarType vb = DsMap(idInt(tl, model_shape_vbuffer_map)).Value(shape);
 							if (vb != null_ && !vbuffer_is_empty(vb))
 							{
@@ -1311,6 +1350,12 @@ namespace CppProject
 					{
 						VarType shlist = idInt(idVar(rtl, model_part), shape_list);
 						IntType shapeCount = ds_list_size(shlist);
+			// XR1FIX: bound by the built texture array - native's
+			// render_world_model_part skips shapes with s >=
+			// array_length(model_part_shape_tex); registering past the end
+			// reads aliasing memory and binds wrong textures.
+			if (mptex.Size() < shapeCount)
+				shapeCount = mptex.Size();
 						for (IntType rs2 = IntType(0); rs2 < shapeCount; rs2++)
 						{
 							VarType shapeH = DsList(shlist).Value(rs2);
