@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "Shader.hpp"
 
 #include "AppHandler.hpp"
@@ -507,6 +508,67 @@ namespace CppProject
 		}
 
 		UvRect uvRect;
+		// XR1PROBE: texture-bind log (env XR_TEXBIND_LOG=1, optional watch list
+		// XR_TEXBIND_WATCH=21652,640 ...). Settles which id space the native
+		// pipeline actually resolves: pageLoc sequence ids (>=1e6) vs asset
+		// ids vs raw D3D SRV ids.
+		{
+			static int sXr1On = -1;
+			if (sXr1On < 0)
+			{
+				const char* e = getenv("XR_TEXBIND_LOG");
+				sXr1On = (e && e[0] == '1') ? 1 : 0;
+			}
+			if (sXr1On == 1)
+			{
+				static QSet<IntType> sWatch;
+				static bool sWatchInit = false;
+				if (!sWatchInit)
+				{
+					sWatchInit = true;
+					const char* w = getenv("XR_TEXBIND_WATCH");
+					if (w && w[0])
+					{
+						QStringList parts = QString(w).split(',');
+						for (const QString& p : parts)
+							sWatch.insert((IntType)p.toLongLong());
+					}
+				}
+				bool xr1hit = sWatch.isEmpty() || sWatch.contains(id);
+				if (xr1hit)
+				{
+					static QFile sFile;
+					static bool sOpen = false;
+					if (!sOpen)
+					{
+						QString spfx = QString::fromLocal8Bit(qgetenv("XR_BRIDGE"));
+						QString dir = spfx;
+						if (dir == "-1" || dir.isEmpty())
+							dir = QString::fromLocal8Bit(qgetenv("XR_NATIVE_SHAPE_DIR"));
+						if (!dir.isEmpty() && dir != "-1")
+						{
+							sFile.setFileName(dir + "_texbind.txt");
+							sOpen = sFile.open(QIODevice::Append | QIODevice::Text);
+						}
+						else
+							sOpen = true; // nowhere to write: don't retry
+					}
+					if (sFile.isOpen())
+					{
+						QTextStream ts(&sFile);
+						ts << "BIND sampler=" << sampler << " id=" << id;
+						if (id <= 0)
+							ts << " path=defaultBlank";
+						else if (TexturePageLocation* pl = TexturePageLocation::Find(id))
+							ts << " path=pageLoc plId=" << pl->id << " rect=(" << pl->uvRect.x << "," << pl->uvRect.y << "," << pl->uvRect.w << "," << pl->uvRect.h << ")";
+						else
+							ts << " path=elseKeepUV";
+						ts << "\n";
+						sFile.flush();
+					}
+				}
+			}
+		}
 
 		if (id <= 0) // Default blank pixel from texture page
 		{

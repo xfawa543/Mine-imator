@@ -835,6 +835,47 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			return 0;
 		Sprite::Frame* fr = spr->frames[0];
 		uint64_t key = 0;
+			// XR1PROBE: reg_shape resolution log (env XR_TEXBIND_LOG=1).
+			{
+				static int sXr1On = -1;
+				if (sXr1On < 0)
+				{
+					const char* e = getenv("XR_TEXBIND_LOG");
+					sXr1On = (e && e[0] == '1') ? 1 : 0;
+				}
+				if (sXr1On == 1)
+				{
+					static QFile sFile;
+					static bool sOpen = false;
+					if (!sOpen)
+					{
+						QString spfx = environment_get_variable("XR_BRIDGE");
+						QString dir = spfx;
+						if (dir == "-1" || dir.isEmpty())
+							dir = environment_get_variable("XR_NATIVE_SHAPE_DIR");
+						if (!dir.isEmpty() && dir != "-1")
+						{
+							sFile.setFileName(dir + "_texbind.txt");
+							sOpen = sFile.open(QIODevice::Append | QIODevice::Text);
+						}
+						else
+							sOpen = true;
+					}
+					if (sFile.isOpen())
+					{
+						QTextStream ts(&sFile);
+						ts << "REG shapeId=" << (qint64)shapeId << " spriteId=" << (qint64)spriteId
+							<< " found=" << (spr ? 1 : 0)
+							<< " imgNull=" << (fr->image.isNull() ? 1 : 0)
+							<< " pageLoc=" << (fr->pageLoc ? 1 : 0);
+						if (fr->pageLoc)
+							ts << " plId=" << fr->pageLoc->id
+								<< " rect=(" << fr->pageLoc->uvRect.x << "," << fr->pageLoc->uvRect.y << "," << fr->pageLoc->uvRect.w << "," << fr->pageLoc->uvRect.h << ")";
+						ts << "\n";
+						sFile.flush();
+					}
+				}
+			}
 		double ux = 0, uy = 0, uw = 1, uh = 1;
 		// S134: PREFER the sprite's own image over the texture-page mirror.
 		// The integration's page mirrors come back black/blank per session
