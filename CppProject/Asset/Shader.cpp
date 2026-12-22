@@ -562,7 +562,7 @@ namespace CppProject
 						else if (TexturePageLocation* pl = TexturePageLocation::Find(id))
 							ts << " path=pageLoc plId=" << pl->id << " rect=(" << pl->uvRect.x << "," << pl->uvRect.y << "," << pl->uvRect.w << "," << pl->uvRect.h << ")";
 						else
-							ts << " path=elseKeepUV";
+							ts << " path=elseKeepUV srv=" << (Texture::d3dIdSRVMap.contains(id) ? 1 : 0);
 						ts << "\n";
 						sFile.flush();
 					}
