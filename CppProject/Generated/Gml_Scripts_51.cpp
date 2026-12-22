@@ -8,8 +8,45 @@
 
 #include "Scripts.hpp"
 
+#include <fstream>
+#include <cstdlib>
+
 namespace CppProject
 {
+	// XR1PROBE: shared gate + file for the native-side shape logs
+	// (env XR_NATIVE_SHAPE_LOG=1). Writes <XR_BRIDGE>_nativeshape.txt.
+	static std::ofstream& Xr1LogFile()
+	{
+		static std::ofstream sFile;
+		static bool sOpen = false;
+		if (!sOpen)
+		{
+			const char* e = getenv("XR_NATIVE_SHAPE_LOG");
+			if (e && e[0] == '1')
+			{
+				StringType spfx = environment_get_variable("XR_BRIDGE");
+				if (spfx != "" && spfx != "-1")
+				{
+					sFile.open(string(spfx).ToStdString() + "_nativeshape.txt", std::ios::app);
+					sOpen = sFile.is_open();
+				}
+			}
+			else
+				sOpen = true; // gate off: stay closed but don't retry
+		}
+		return sFile;
+	}
+	static bool Xr1LogOn()
+	{
+		static int sOn = -1;
+		if (sOn < 0)
+		{
+			const char* e = getenv("XR_NATIVE_SHAPE_LOG");
+			sOn = (e && e[0] == '1') ? 1 : 0;
+		}
+		return sOn == 1;
+	}
+
 	RealType render_world_block_map(IntType modelmap, VarType res)
 	{
 		VarType key;
@@ -262,6 +299,27 @@ namespace CppProject
 			}
 			if (tlobject > 0)
 			{
+				// XR1PROBE: native-side shape draw log (env XR_NATIVE_SHAPE_LOG=1).
+				// Proves which shapes native DRAWS vs SKIPS (the array-length
+				// guard) and which texture sprite each uses - the bridge's
+				// black-quad/black-limb attribution ground truth.
+				if (Xr1LogOn() && &Xr1LogFile())
+				{
+					std::ofstream& rf = Xr1LogFile();
+					if (rf.is_open())
+					{
+						int alen = (int)array_length(VarType::CreateRef(sArr(model_part_shape_tex)));
+						int skipped = (s > alen - 1) ? 1 : 0;
+						rf << "SHAPE tl=" << string(tlobject).ToStdString()
+							<< " s=" << (long long)s
+							<< " sid=" << string(shape).ToStdString()
+							<< " arrlen=" << alen
+							<< (skipped ? " SKIP" : " DRAW")
+							<< " tex=" << (skipped ? -1 : (long long)(sArr(model_part_shape_tex).Value(s).ToReal()))
+							<< "\n";
+						rf.flush();
+					}
+				}
 				if (s > array_length(VarType::CreateRef(sArr(model_part_shape_tex))) - IntType(1))
 					continue;
 				render_set_texture(sArr(model_part_shape_tex).Value(s));

@@ -8,8 +8,45 @@
 
 #include "Scripts.hpp"
 
+#include <fstream>
+#include <cstdlib>
+
 namespace CppProject
 {
+	// XR1PROBE: shared gate + file for the native-side shape/resource logs
+	// (env XR_NATIVE_SHAPE_LOG=1). Writes <XR_BRIDGE>_nativeshape.txt.
+	static std::ofstream& Xr1LogFile()
+	{
+		static std::ofstream sFile;
+		static bool sOpen = false;
+		if (!sOpen)
+		{
+			const char* e = getenv("XR_NATIVE_SHAPE_LOG");
+			if (e && e[0] == '1')
+			{
+				StringType spfx = environment_get_variable("XR_BRIDGE");
+				if (spfx != "" && spfx != "-1")
+				{
+					sFile.open(string(spfx).ToStdString() + "_nativeshape.txt", std::ios::app);
+					sOpen = sFile.is_open();
+				}
+			}
+			else
+				sOpen = true; // gate off: stay closed but don't retry
+		}
+		return sFile;
+	}
+	static bool Xr1LogOn()
+	{
+		static int sOn = -1;
+		if (sOn < 0)
+		{
+			const char* e = getenv("XR_NATIVE_SHAPE_LOG");
+			sOn = (e && e[0] == '1') ? 1 : 0;
+		}
+		return sOn == 1;
+	}
+
 	void render_set_projection(VarType from, VecType to, VecType up, VarType fov, RealType aspect, RealType znear, VarType zfar)
 	{
 		MatrixType mV = matrix_create_lookat(from, to, up);
@@ -604,6 +641,22 @@ namespace CppProject
 		{
 			case e_tl_type_BODYPART:
 			{
+				// XR1PROBE: resource-update trace (env XR_NATIVE_SHAPE_LOG=1).
+				// Logs the entry + built array length per BODYPART tl, and
+				// which early return fires (the stale model_part_shape_tex
+				// hypothesis for the giant character's black limbs).
+				if (Xr1LogOn() && &Xr1LogFile())
+				{
+					std::ofstream& rf = Xr1LogFile();
+					if (rf.is_open())
+					{
+						rf << "RUTR enter tl=" << string(self->id).ToStdString()
+							<< " model_part=" << (sVar(model_part) == null_ ? -1 : (long long)sVar(model_part).ToReal())
+							<< " arrlen=" << (int)array_length(VarType::CreateRef(sArr(model_part_shape_tex)))
+							<< "\n";
+						rf.flush();
+					}
+				}
 				if (sVar(model_part) == null_)
 					return IntType(0);
 				if (idInt(sVar(model_part), shape_list) == null_)
@@ -684,11 +737,26 @@ namespace CppProject
 					{
 						withOne (Object, normalres, self->id)
 							idArr(self.otherId, model_part_shape_tex_normal)[i] = res_get_model_tex_normal(self, shapetexnormname);
-						
+
 					}
 					else
 						sArr(model_part_shape_tex_normal)[i] = null_;
-					
+
+				}
+				// XR1PROBE: log the built array length + per-shape textures.
+				if (Xr1LogOn() && &Xr1LogFile())
+				{
+					std::ofstream& rf = Xr1LogFile();
+					if (rf.is_open())
+					{
+						rf << "RUTR built tl=" << string(self->id).ToStdString()
+							<< " arrlen=" << (int)array_length(VarType::CreateRef(sArr(model_part_shape_tex)))
+							<< " shapelist=" << (int)ds_list_size(idInt(sVar(model_part), shape_list));
+						for (int pi2 = 0; pi2 < (int)array_length(VarType::CreateRef(sArr(model_part_shape_tex))); pi2++)
+							rf << " t" << pi2 << "=" << (long long)(sArr(model_part_shape_tex).Value(pi2).ToReal());
+						rf << "\n";
+						rf.flush();
+					}
 				}
 				break;
 			}
