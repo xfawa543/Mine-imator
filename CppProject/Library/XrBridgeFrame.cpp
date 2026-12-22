@@ -684,7 +684,8 @@ namespace CppProject
 							// 4. s >= array_length(model_part_shape_tex) (native skips shapes
 							//    beyond the built texture array - drawing them textures them
 							//    with whatever sprite the out-of-bounds read aliases).
-							if (idVar(idVar(tl, temp), model_shape_hide_list) != null_ && !is_undefined(idVar(idVar(tl, temp), model_shape_hide_list)) && ds_list_find_index(idInt(idVar(tl, temp), model_shape_hide_list), ObjType(obj_model_shape, shape)->description) > -IntType(1))
+							IntType xr1HideList = idInt(idVar(tl, temp), model_shape_hide_list);
+							if (xr1HideList != null_ && ds_list_find_index(xr1HideList, ObjType(obj_model_shape, shape)->description) > -IntType(1))
 								continue;
 							if ((ObjType(obj_model_shape, shape)->color_alpha * IntType(1000)) == IntType(0))
 								continue;
