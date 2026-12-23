@@ -1006,7 +1006,11 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	// giant character's limbs alpha-discarded to the black background
 	// (issue #1's black spot at m1464).
 	RealType lib_xr_bridge_reg_texture(RealType shapeId, RealType textureId)
-	{
+	{{
+	// XR1TEX: counter and log init MUST be first, so ANY bail path can log
+	static int xr1tCalls = 0;
+	const bool xr1tLog = ++xr1tCalls <= 120;
+	if (xr1tLog) XR1TEX_LOG("enter");
 		// XR1TEX: full-path diagnostic log (env XR_TEXBIND_LOG=1). The
 		// composite registrations never landed in the dll's s_itemTex
 		// (set_tex_for misses -> white fallback) - this settles WHICH bail
@@ -1036,8 +1040,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 				xr1tFile.flush(); \
 			} \
 		}
-		static int xr1tCalls = 0;
-		const bool xr1tLog = ++xr1tCalls <= 120;
+		
 		if (xr1tLog) XR1TEX_LOG("enter");
 		if (!s_texUp || !s_regTex)
 		{
