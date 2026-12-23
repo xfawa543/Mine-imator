@@ -1007,14 +1007,56 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	// (issue #1's black spot at m1464).
 	RealType lib_xr_bridge_reg_texture(RealType shapeId, RealType textureId)
 	{
+		// XR1TEX: full-path diagnostic log (env XR_TEXBIND_LOG=1). The
+		// composite registrations never landed in the dll's s_itemTex
+		// (set_tex_for misses -> white fallback) - this settles WHICH bail
+		// point eats them.
+		#define XR1TEX_LOG(msg) \
+		{ \
+			static QFile xr1tFile; \
+			static bool xr1tOpen = false; \
+			if (!xr1tOpen) \
+			{ \
+				QString spfx = environment_get_variable("XR_BRIDGE"); \
+				QString dir = spfx; \
+				if (dir == "-1" || dir.isEmpty()) \
+					dir = environment_get_variable("XR_NATIVE_SHAPE_DIR"); \
+				if (!dir.isEmpty() && dir != "-1") \
+				{ \
+					xr1tFile.setFileName(dir + "_texbind.txt"); \
+					xr1tOpen = xr1tFile.open(QIODevice::Append | QIODevice::Text); \
+				} \
+				else \
+					xr1tOpen = true; \
+			} \
+			if (xr1tFile.isOpen()) \
+			{ \
+				QTextStream ts(&xr1tFile); \
+				ts << "TEXREG shape=" << (qint64)(IntType)shapeId << " tid=" << (qint64)(IntType)textureId << " " << msg << "\n"; \
+				xr1tFile.flush(); \
+			} \
+		}
+		static int xr1tCalls = 0;
+		const bool xr1tLog = ++xr1tCalls <= 120;
+		if (xr1tLog) XR1TEX_LOG("enter");
 		if (!s_texUp || !s_regTex)
+		{
+			if (xr1tLog) XR1TEX_LOG("bail: texUp/regTex null");
 			return 0;
+		}
 		const IntType tid = (IntType)textureId;
 		if (tid <= 0)
+		{
+			if (xr1tLog) XR1TEX_LOG("bail: tid<=0");
 			return 0;
+		}
+		if (!Texture::d3dIdSRVMap.contains(tid))
+		{
+			if (xr1tLog) XR1TEX_LOG("bail: SRV map MISS");
+			return 0;
+		}
 
 		QImage img;
-		if (Texture::d3dIdSRVMap.contains(tid))
 		{
 			ID3D11ShaderResourceView* srv = Texture::d3dIdSRVMap.value(tid);
 			ID3D11Resource* res = nullptr;
@@ -1025,6 +1067,10 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			{
 				res->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&tex2d);
 				res->Release();
+			}
+			if (!srv || !res || !tex2d)
+			{
+				if (xr1tLog) XR1TEX_LOG(QString("bail: srv=%1 res=%2 tex2d=%3").arg(srv ? 1 : 0).arg(res ? 1 : 0).arg(tex2d ? 1 : 0));
 			}
 			if (tex2d)
 			{
@@ -1037,7 +1083,8 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 				stageDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
 				stageDesc.MiscFlags = 0;
 				ID3D11Texture2D* stagingTex = nullptr;
-				if (SUCCEEDED(D3DDevice->CreateTexture2D(&stageDesc, nullptr, &stagingTex)) && stagingTex)
+				HRESULT hrC = D3DDevice->CreateTexture2D(&stageDesc, nullptr, &stagingTex);
+				if (SUCCEEDED(hrC) && stagingTex)
 				{
 					D3D11_BOX box = {};
 					box.right = desc.Width;
@@ -1045,7 +1092,8 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 					box.back = 1; // 2D copy: back MUST be >= 1 or the copy no-ops
 					D3DContext->CopySubresourceRegion(stagingTex, 0, 0, 0, 0, tex2d, 0, &box);
 					D3D11_MAPPED_SUBRESOURCE mapped = {};
-					if (SUCCEEDED(D3DContext->Map(stagingTex, 0, D3D11_MAP_READ, 0, &mapped)))
+					HRESULT hrM = D3DContext->Map(stagingTex, 0, D3D11_MAP_READ, 0, &mapped);
+					if (SUCCEEDED(hrM))
 					{
 						img = QImage((int)desc.Width, (int)desc.Height, QImage::Format_RGBA8888);
 						const int rowBytes = (int)desc.Width * 4;
@@ -1053,13 +1101,19 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 							memcpy(img.bits() + y * rowBytes, (const uchar*)mapped.pData + y * mapped.RowPitch, rowBytes);
 						D3DContext->Unmap(stagingTex, 0);
 					}
+					else if (xr1tLog) XR1TEX_LOG(QString("bail: Map hr=0x%1").arg((quint32)hrM, 8, 16, QChar('0')));
 					stagingTex->Release();
 				}
+				else if (xr1tLog) XR1TEX_LOG(QString("bail: CreateTexture2D hr=0x%1 %2x%3").arg((quint32)hrC, 8, 16, QChar('0')).arg(desc.Width).arg(desc.Height));
 				tex2d->Release();
 			}
 		}
 		if (img.isNull())
+		{
+			if (xr1tLog) XR1TEX_LOG("bail: img null");
 			return 0; // no such texture: the draw white-falls-back like native's untextured default
+		}
+		if (xr1tLog) XR1TEX_LOG(QString("OK img=%1x%2").arg(img.width()).arg(img.height()));
 
 		// Standalone upload under the texture id, identity rect - the same
 		// texture + UVs native binds for this draw. The dll's content-hash
