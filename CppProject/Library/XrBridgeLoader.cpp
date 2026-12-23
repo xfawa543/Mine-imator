@@ -1006,12 +1006,8 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	// unrelated paged sprite whose page region is transparent black - the
 	// giant character's limbs alpha-discarded to the black background
 	// (issue #1's black spot at m1464).
-	RealType lib_xr_bridge_reg_texture(RealType shapeId, RealType textureId)
-	{{
-	// XR1TEX: counter and log init MUST be first, so ANY bail path can log
-	static int xr1tCalls = 0;
-	const bool xr1tLog = ++xr1tCalls <= 120;
-	if (xr1tLog) XR1TEX_LOG("enter");
+		RealType lib_xr_bridge_reg_texture(RealType shapeId, RealType textureId)
+	{
 		// XR1TEX: full-path diagnostic log (env XR_TEXBIND_LOG=1). The
 		// composite registrations never landed in the dll's s_itemTex
 		// (set_tex_for misses -> white fallback) - this settles WHICH bail
@@ -1041,7 +1037,10 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 				xr1tFile.flush(); \
 			} \
 		}
-		
+
+		// XR1TEX: counter and log init MUST be first, so ANY bail path can log
+		static int xr1tCalls = 0;
+		const bool xr1tLog = ++xr1tCalls <= 120;
 		if (xr1tLog) XR1TEX_LOG("enter");
 		if (!s_texUp || !s_regTex)
 		{
@@ -1084,16 +1083,17 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		QImage img;
 		{
 			// Use the live SRV from the Texture object
+			ID3D11ShaderResourceView* srv_local = srv;
 			ID3D11Resource* res = nullptr;
 			ID3D11Texture2D* tex2d = nullptr;
-			if (srv)
-				srv->GetResource(&res);
+			if (srv_local)
+				srv_local->GetResource(&res);
 			if (res)
 			{
 				res->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&tex2d);
 				res->Release();
 			}
-			if (!srv || !res || !tex2d)
+			if (!srv_local || !res || !tex2d)
 			{
 				if (xr1tLog) XR1TEX_LOG(QString("bail: srv=%1 res=%2 tex2d=%3").arg(srv ? 1 : 0).arg(res ? 1 : 0).arg(tex2d ? 1 : 0));
 			}
@@ -1151,15 +1151,8 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			s_regTex((uint64_t)(IntType)shapeId, key);
 		return 1;
 	}
-	// S56w/S57: register an item sheet DIRECTLY from its PNG file. The GM
-	// texture-page mirror of the sheet is blank in the integration, so every
-	// sprite-capture route produced white (the pupils rendered as a white
-	// quad over the white eyeball). The rect is the INVERSE cell rect
-	// (-col, -row, gwid, ghei): the dll's uv bake (-col + raw*gwid) maps the
-	// sheet-relative cell UVs onto [0,1] of the uploaded sheet. Re-uploads
-	// every frame; the dll's S42 content-hash dedup makes an unchanged
-	// upload a hash check only.
-	RealType lib_xr_bridge_reg_png(RealType shapeId, StringType filename, RealType ux, RealType uy, RealType uw, RealType uh)
+}
+RealType lib_xr_bridge_reg_png(RealType shapeId, StringType filename, RealType ux, RealType uy, RealType uw, RealType uh)
 	{
 		if (!s_texUp || !s_regTex2)
 			return 0;
