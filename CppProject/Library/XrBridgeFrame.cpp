@@ -1373,6 +1373,19 @@ namespace CppProject
 							// path, NOT FindSprite (the asset-id space hits unrelated paged
 							// sprites - the giant character's limbs sampled a transparent black
 							// page region and alpha-discarded to the background = the black spot).
+							// XR1TEX: log the registration call from exe side
+							{
+								static int xr1fCalls = 0;
+								if (xr1fCalls < 40) {
+									xr1fCalls++;
+									IntType tf = file_text_open_append(prefix + "_texreg.txt");
+									if (tf > IntType(0)) {
+										file_text_write_string(tf, "FRAME_REG rtl=" + string(rtl) + " shapeH=" + string(shapeH) + " rspr=" + string(rspr) + " key=" + string(-(rtl * IntType(8388608) + shapeH)) + " rspr>0=" + string(rspr > IntType(0)));
+										file_text_writeln(tf);
+										file_text_close(tf);
+									}
+								}
+							}
 							if (rspr > IntType(0))
 								lib_xr_bridge_reg_texture(-(rtl * IntType(8388608) + shapeH), rspr);
 							// S4c DIAG: per-shape vbuffer state (DLL-side, frame 900).
