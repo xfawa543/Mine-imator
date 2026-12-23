@@ -22,6 +22,7 @@
 
 #include "Generated/Scripts.hpp"
 #include "Asset/Sprite.hpp"
+#include "Render/Texture.hpp"
 
 #include <set>
 
@@ -1053,15 +1054,36 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			if (xr1tLog) XR1TEX_LOG("bail: tid<=0");
 			return 0;
 		}
-		if (!Texture::d3dIdSRVMap.contains(tid))
+
+		// XR1FIX: tid is the d3dSRVId (returned by Texture::GetId()).
+		// The static Texture::d3dIdSRVMap may be a different copy (static lib
+		// multi-instance). Find the Texture object by iterating Sprite frames
+		// and matching d3dSRVId, then use its live d3dSRV.
+		ID3D11ShaderResourceView* srv = nullptr;
 		{
-			if (xr1tLog) XR1TEX_LOG("bail: SRV map MISS");
+			// Iterate all Sprite frames to find Texture with d3dSRVId == tid
+			for (Sprite* spr : Sprite::allSprites)
+			{
+				for (Sprite::Frame* fr : spr->frames)
+				{
+					if (fr->texture && fr->texture->d3dSRVId == tid)
+					{
+						srv = fr->texture->d3dSRV;
+						break;
+					}
+				}
+				if (srv) break;
+			}
+		}
+		if (!srv)
+		{
+			if (xr1tLog) XR1TEX_LOG("bail: SRV not found via Sprite iteration");
 			return 0;
 		}
 
 		QImage img;
 		{
-			ID3D11ShaderResourceView* srv = Texture::d3dIdSRVMap.value(tid);
+			// Use the live SRV from the Texture object
 			ID3D11Resource* res = nullptr;
 			ID3D11Texture2D* tex2d = nullptr;
 			if (srv)
