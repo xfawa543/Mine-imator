@@ -1354,6 +1354,24 @@ namespace CppProject
 				// black spot. Build on demand - the same compensation class
 				// as S33's manual render_update_text/item calls.
 				BoolType vbMapOk = ds_exists(idInt(rtl, model_shape_vbuffer_map), ds_type_map);
+				{
+					// XR1VB DIAG: log the guard's own reading for every
+					// BODYPART tl (first 40) - the 8cea9f1f run showed
+					// 3 builds but 553/553 diag state=0, an apparent
+					// contradiction between this guard and the shape diag.
+					static int sVbChecks = 0;
+					if (sVbChecks < 40)
+					{
+						sVbChecks++;
+						IntType tfvc = file_text_open_append(environment_get_variable("XR_BRIDGE") + "_vbcheck.txt");
+						if (tfvc > IntType(0))
+						{
+							file_text_write_string(tfvc, "VBCHECK rtl=" + string(rtl) + " mapOk=" + string(vbMapOk) + " size=" + string(ds_map_size(idInt(rtl, model_shape_vbuffer_map))) + " mpNull=" + string(idVar(rtl, model_part) == null_));
+							file_text_writeln(tfvc);
+							file_text_close(tfvc);
+						}
+					}
+				}
 				if (!vbMapOk || ds_map_size(idInt(rtl, model_shape_vbuffer_map)) == IntType(0))
 				{
 					tl_update_model_shape(ScopeAny(VarGetInt(rtl)), true);
