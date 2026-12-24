@@ -717,7 +717,9 @@ namespace CppProject
 											+ " shapeOwnNull=" + string(cShapeOwnNull) + " verts=" + string(cVerts) + " idx=" + string(cIdx)
 											+ " DRAWN=" + string(cDrawn)
 											+ " mT=" + string(m.Real(IntType(12))) + "," + string(m.Real(IntType(13))) + "," + string(m.Real(IntType(14)))
-											+ " mScale=" + string(sqrt(m.Real(IntType(0)) * m.Real(IntType(0)) + m.Real(IntType(1)) * m.Real(IntType(1)) + m.Real(IntType(2)) * m.Real(IntType(2)))) + "," + string(sqrt(m.Real(IntType(4)) * m.Real(IntType(4)) + m.Real(IntType(5)) * m.Real(IntType(5)) + m.Real(IntType(6)) * m.Real(IntType(6)))) + "," + string(sqrt(m.Real(IntType(8)) * m.Real(IntType(8)) + m.Real(IntType(9)) * m.Real(IntType(9)) + m.Real(IntType(10)) * m.Real(IntType(10)))));
+											+ " mScale=" + string(sqrt(m.Real(IntType(0)) * m.Real(IntType(0)) + m.Real(IntType(1)) * m.Real(IntType(1)) + m.Real(IntType(2)) * m.Real(IntType(2)))) + "," + string(sqrt(m.Real(IntType(4)) * m.Real(IntType(4)) + m.Real(IntType(5)) * m.Real(IntType(5)) + m.Real(IntType(6)) * m.Real(IntType(6)))) + "," + string(sqrt(m.Real(IntType(8)) * m.Real(IntType(8)) + m.Real(IntType(9)) * m.Real(IntType(9)) + m.Real(IntType(10)) * m.Real(IntType(10))))
+											+ " val=" + string(idVar(tl, value).Value(e_value_SCA_X)) + "," + string(idVar(tl, value).Value(e_value_SCA_Y)) + "," + string(idVar(tl, value).Value(e_value_SCA_Z))
+											+ " inhSCA=" + string(idArr(tl, value_inherit).Value(e_value_SCA_X)) + "," + string(idArr(tl, value_inherit).Value(e_value_SCA_Y)) + "," + string(idArr(tl, value_inherit).Value(e_value_SCA_Z)));
 										file_text_writeln(tfc);
 										file_text_close(tfc);
 									}
