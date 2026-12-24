@@ -570,6 +570,18 @@ function Build-Qt {
         throw "The active MSVC compiler does not target $architectureKey."
     }
 
+    # S-CI: reuse a complete install tree unconditionally. The previous
+    # interactive guard below did NOT reuse in CI - its EOF answer took the
+    # ERASE branch (see the fb7573ce run log: "Removing build directory"
+    # right after the workflow validated the cached install), so every CI
+    # run rebuilt Qt from source for ~20 minutes. A validated install has
+    # qmake.exe; when it exists there is nothing this function must do.
+    $qtInstallProbe = Join-Path $qtInstallDirectory "bin\qmake.exe"
+    if (Test-Path -LiteralPath $qtInstallProbe) {
+        Write-Host "Qt install already present at $qtInstallDirectory - reusing it (no rebuild)."
+        return
+    }
+
     if (Test-Path -LiteralPath $qtDirectory -PathType Container) {
         $answer = Read-Host "A Qt directory already exists at $qtDirectory. Erase it and continue? [Y]es/[N]o"
         if ($answer -notmatch '^(?i:y|yes)$') {
