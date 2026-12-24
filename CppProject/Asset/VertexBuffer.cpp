@@ -326,7 +326,18 @@ namespace CppProject
 			}
 
 			mesh->bounds = Bounds(mesh->vertexData);
-			mesh->CreateBuffers(numIndices > MAX_BATCH_INDICES && !saveData); // Release CPU data that can't be batched
+			// XRDEFB: in XR bridge mode the loader hands the dll the mesh CPU
+			// data (draw_vbuffer -> s_draw). Meshes above the batching
+			// threshold used to FREE their CPU copies here, and the bridge
+			// then silently skipped them (native kept drawing them from the
+			// GPU buffers) - the missing-geometry divergence class. Keep the
+			// CPU data alive while the bridge is active (env XR_BRIDGE set).
+			static const bool xrBridgeKeepsCpu = []
+			{
+				const QByteArray p = qgetenv("XR_BRIDGE");
+				return !p.isEmpty() && p != "-1";
+			}();
+			mesh->CreateBuffers(numIndices > MAX_BATCH_INDICES && !saveData && !xrBridgeKeepsCpu); // Release CPU data that can't be batched
 		}
 	}
 

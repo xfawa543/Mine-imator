@@ -298,7 +298,28 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		for (const Mesh<>* mesh : vb->meshes)
 		{
 			if (mesh->numVertices <= 0 || !mesh->vertexData.Data())
+			{
+				// XRDEFB: a non-empty mesh without CPU data was silently
+				// dropped here (pre-fix: >MAX_BATCH_INDICES meshes whose CPU
+				// copies Complete() freed; native drew them from GPU buffers).
+				// Post-fix (bridge mode keeps CPU data) this must stay empty.
+				if (mesh->numVertices > 0)
+				{
+					static int sCpuMiss = 0;
+					if (sCpuMiss < 20)
+					{
+						sCpuMiss++;
+						QFile mf(environment_get_variable("XR_BRIDGE") + "_cpumiss.txt");
+						if (mf.open(QIODevice::Append | QIODevice::Text))
+						{
+							QTextStream ts(&mf);
+							ts << "CPUMISS vb=" << (qint64)vb << " verts=" << mesh->numVertices
+								<< " idx=" << mesh->numIndices << "\n";
+						}
+					}
+				}
 				continue;
+			}
 			const void* vd = mesh->vertexData.Data();
 			std::vector<uchar> baked;
 			if (bake)
