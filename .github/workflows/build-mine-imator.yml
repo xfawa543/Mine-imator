@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: build-mine-imator
@@ -66,6 +67,7 @@ jobs:
           Add-Content -Path $env:GITHUB_PATH -Value 'C:\Strawberry\perl\bin'
 
       - name: Restore cached Qt 5.15.19 (install tree only)
+        id: qtcache
         # actions/cache v4.3.0 (pinned to the tag's commit, verified via
         # api.github.com/repos/actions/cache/git/refs/tags/v4.3.0)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -124,6 +126,34 @@ jobs:
           $qtInstall = 'C:\Dev\Qt\5.15.19\install'
           $qtBase = 'C:\Dev\Qt\5.15.19'
 
+          # S-CI: on a cache miss, pull the Qt install tree from the previous
+          # successful run's artifact (actions:read permission) before falling
+          # back to the multi-hour source build. The upload step below saves
+          # every fresh build so the next cache-evicted run reuses it.
+          if ('${{ steps.qtcache.outputs.cache-hit }}' -ne 'true' -and -not (Test-Path -LiteralPath $qtInstall)) {
+              Write-Host "Cache miss - trying the cross-run Qt artifact..."
+              $hdrs = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/vnd.github+json' }
+              try {
+                  $runsList = Invoke-RestMethod -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs?status=success&per_page=15" -Headers $hdrs -TimeoutSec 60
+                  $done = $false
+                  foreach ($rr in $runsList.workflow_runs) {
+                      if ($done) { break }
+                      $arts2 = Invoke-RestMethod -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs/$($rr.id)/artifacts" -Headers $hdrs -TimeoutSec 60
+                      $qtArt = $arts2.artifacts | Where-Object { $_.name -eq 'qt-5.15.19-install' -and -not $_.expired } | Select-Object -First 1
+                      if ($qtArt) {
+                          Write-Host "Found Qt artifact from run $($rr.id) ($([math]::Round($qtArt.size_in_bytes/1MB,1)) MB)"
+                          Invoke-WebRequest -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($qtArt.id)/zip" -Headers $hdrs -OutFile "$env:RUNNER_TEMP\qt_install.zip" -TimeoutSec 600
+                          Expand-Archive -Path "$env:RUNNER_TEMP\qt_install.zip" -DestinationPath 'C:\Dev\Qt\5.15.19' -Force
+                          $done = $true
+                          Write-Host "Qt install tree restored from the artifact."
+                      }
+                  }
+                  if (-not $done) { Write-Host "No Qt artifact found - a full source build will run." }
+              } catch {
+                  Write-Host "Qt artifact download failed: $($_.Exception.Message) - a full source build will run."
+              }
+          }
+
           # CRITICAL: a cache MISS (no install directory) is NOT cache-valid.
           # Only an existing install that passes the FULL validation may reuse
           # the cached Qt; anything else (missing dir, missing files,
@@ -174,6 +204,14 @@ jobs:
               throw "Qt validation failed after Setup.ps1 Qt."
           }
           Write-Host "Qt install validated (cached reuse or fresh build)."
+
+      - name: Upload Qt 5.15.19 install tree (cross-run reuse)
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qt-5.15.19-install
+          path: C:\Dev\Qt\5.15.19\install
+          retention-days: 90
 
       - name: Release build (CppGen -> CMake configure/build/install)
         shell: pwsh
