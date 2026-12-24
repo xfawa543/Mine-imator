@@ -22,6 +22,7 @@
 
 #include "Generated/Scripts.hpp"
 #include "Asset/Sprite.hpp"
+#include "Asset/Surface.hpp"
 #include "Render/Texture.hpp"
 
 #include <set>
@@ -877,7 +878,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 							dir = environment_get_variable("XR_NATIVE_SHAPE_DIR");
 						if (!dir.isEmpty() && dir != "-1")
 						{
-							sFile.setFileName(dir + "_texbind.txt");
+							sFile.setFileName(dir + "_reglog.txt");
 							sOpen = sFile.open(QIODevice::Append | QIODevice::Text);
 						}
 						else
@@ -1045,7 +1046,10 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 					dir = environment_get_variable("XR_NATIVE_SHAPE_DIR"); \
 				if (!dir.isEmpty() && dir != "-1") \
 				{ \
-					xr1tFile.setFileName(dir + "_texbind.txt"); \
+					// Own file: native's BIND probe holds _texbind.txt open,
+					// and a second opener on the same path loses (the
+					// 04b6209f run: exe-side probes silently wrote nothing).
+					xr1tFile.setFileName(dir + "_texreg3.txt"); \
 					xr1tOpen = xr1tFile.open(QIODevice::Append | QIODevice::Text); \
 				} \
 				else \
@@ -1069,6 +1073,33 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			return 0;
 		}
 		const IntType tid = (IntType)textureId;
+
+		// XR1SURF: native's render_set_texture resolves SURFACE ids FIRST
+		// (surface_exists -> surface_get_texture -> the FrameBuffer's color
+		// texture). model_part_shape_tex holds exactly such ids for skinned
+		// models: the skin loads through a conversion surface and its id is
+		// a SURFACE asset id, not a texture id - the map lookup on the raw
+		// value always missed (41/41 bails, 0 OK in every run so far) and
+		// id 21652 never appeared once in native's 341k bind stream. Read
+		// the surface's pixels directly (S135diag's D3D readback path).
+		if (Surface* surf = FindSurface(tid))
+		{
+			QImage simg = surf->ToImage();
+			if (xr1tLog) XR1TEX_LOG(QString("SURFACE %1x%2 null=%3").arg(simg.width()).arg(simg.height()).arg(simg.isNull() ? 1 : 0));
+			if (!simg.isNull())
+			{
+				const uint64_t skey = (uint64_t)tid;
+				XrUploadQImage(simg, skey);
+				if (s_regTex2)
+					s_regTex2((uint64_t)(IntType)shapeId, skey, 0.0, 0.0, 1.0, 1.0);
+				else
+					s_regTex((uint64_t)(IntType)shapeId, skey);
+				return 1;
+			}
+			// Surface present but readback failed: fall through to the
+			// texture-id paths below rather than dropping the shape.
+		}
+
 		if (tid <= 0)
 		{
 			if (xr1tLog) XR1TEX_LOG("bail: tid<=0");
