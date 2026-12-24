@@ -1006,7 +1006,33 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		else if (fr->pageLoc && fr->pageLoc->page)
 		{
 			key = (uint64_t)(size_t)fr->pageLoc->page;
-			XrUploadQImage(fr->pageLoc->page->image, key);
+			// XR1GPU: the page IMAGE can be blacked at slots the lazy
+			// painter cleared without repainting - the skin slot reads
+			// #000000/#080807 in both page dumps of the marker-1464 run
+			// while native keeps rendering the skin. Native samples the
+			// page's live TEXTURE (uploaded once, never refreshed from the
+			// blacked image), so the GPU content is the ground truth the
+			// dll must see. Read back from the GPU when the texture exists;
+			// fall back to the image otherwise.
+			Texture* pageTex = fr->pageLoc->page->texture;
+			QImage pageImg;
+			if (pageTex)
+			{
+				// Cache per d3dSRVId (monotonic, never reused - no ABA).
+				// A page texture's D3D content never changes after its
+				// constructor uploads it, so one readback per lifetime.
+				static QHash<IntType, QImage> sGpuPageCache;
+				pageImg = sGpuPageCache.value(pageTex->d3dSRVId);
+				if (pageImg.isNull())
+				{
+					pageImg = pageTex->CopyToImage();
+					if (!pageImg.isNull())
+						sGpuPageCache[pageTex->d3dSRVId] = pageImg;
+				}
+			}
+			if (pageImg.isNull())
+				pageImg = fr->pageLoc->page->image;
+			XrUploadQImage(pageImg, key);
 			const UvRect& uv = fr->pageLoc->uvRect;
 			ux = (double)uv.x; uy = (double)uv.y;
 			uw = (double)uv.w; uh = (double)uv.h;
