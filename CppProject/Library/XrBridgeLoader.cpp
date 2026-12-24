@@ -956,12 +956,13 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			// "page-relative UVs" assumption was wrong).
 			const UvRect& uv = fr->pageLoc->uvRect;
 			ux = (double)uv.x; uy = (double)uv.y;
+			uw = (double)uv.w; uh = (double)uv.h;
 			// XR1VFLIP REVERTED: the page DUMPS were V-flipped themselves
 			// (SaveBmp's stale S53b row assumption flipped every BMP incl the
 			// page dumps) - the skin was ALWAYS at the uvRect position and
 			// the dll sampled it correctly. The flip made the dll sample
 			// the mirror region. S137c fixes the dump orientation instead.
-
+		}
 		if (!key)
 			return 0;
 		// S52c: registration dedup - skip the whole call when the sprite id,
@@ -1039,12 +1040,13 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			XrUploadQImage(pageImg, key);
 			const UvRect& uv = fr->pageLoc->uvRect;
 			ux = (double)uv.x; uy = (double)uv.y;
+			uw = (double)uv.w; uh = (double)uv.h;
 			// XR1VFLIP REVERTED: the page DUMPS were V-flipped themselves
 			// (SaveBmp's stale S53b row assumption flipped every BMP incl the
 			// page dumps) - the skin was ALWAYS at the uvRect position and
 			// the dll sampled it correctly. The flip made the dll sample
 			// the mirror region. S137c fixes the dump orientation instead.
-
+		}
 		if (!key)
 			return 0;
 		if (s_regTex2)
