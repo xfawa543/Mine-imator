@@ -957,6 +957,14 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			const UvRect& uv = fr->pageLoc->uvRect;
 			ux = (double)uv.x; uy = (double)uv.y;
 			uw = (double)uv.w; uh = (double)uv.h;
+			// XR1VFLIP: native's D3D page sampling applies a V flip that the
+			// dll's GL upload does not - the skin slot reads #000000 at
+			// uvRect.y=0.4648 (image y 1904) while the CONTENT sits at the
+			// exact V mirror (image y 2128, both page dumps + native renders
+			// fine). Flipping the rect's v makes the dll sample the same
+			// texels native shows. Uniform small sprites (blocks) hid this
+			// for the whole campaign; the asymmetric 64x64 skin exposed it.
+			uy = 1.0 - uy - uh;
 		}
 		if (!key)
 			return 0;
@@ -1036,6 +1044,14 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			const UvRect& uv = fr->pageLoc->uvRect;
 			ux = (double)uv.x; uy = (double)uv.y;
 			uw = (double)uv.w; uh = (double)uv.h;
+			// XR1VFLIP: native's D3D page sampling applies a V flip that the
+			// dll's GL upload does not - the skin slot reads #000000 at
+			// uvRect.y=0.4648 (image y 1904) while the CONTENT sits at the
+			// exact V mirror (image y 2128, both page dumps + native renders
+			// fine). Flipping the rect's v makes the dll sample the same
+			// texels native shows. Uniform small sprites (blocks) hid this
+			// for the whole campaign; the asymmetric 64x64 skin exposed it.
+			uy = 1.0 - uy - uh;
 		}
 		if (!key)
 			return 0;
