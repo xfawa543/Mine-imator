@@ -1084,6 +1084,28 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		// the d111cba7 run) because such textures are never attached to a
 		// Sprite - the map lookup is the fix.
 		ID3D11ShaderResourceView* srv = Texture::d3dIdSRVMap.value(tid, nullptr);
+		// XR1ID: identify what tid REALLY is. Native's render_set_texture
+		// resolves: surface_exists -> sprite_exists (Asset::Find: id<10000 =
+		// subAsset map, else assets[id-10000]) -> else bind 0. Log every
+		// candidate resolution of tid so the true id space is settled by
+		// data, not theory.
+		if (xr1tLog)
+		{
+			Sprite* sprId = FindSprite(tid);
+			bool isPl = (TexturePageLocation::Find(tid) != nullptr);
+			if (sprId)
+			{
+				Sprite::Frame* fr = sprId->frames.isEmpty() ? nullptr : sprId->frames[0];
+				XR1TEX_LOG(QString("ID spr FOUND size=%1x%2 frames=%3 imgNull=%4 pageLoc=%5 tex=%6")
+					.arg(sprId->size.width()).arg(sprId->size.height())
+					.arg(sprId->frames.size())
+					.arg(fr ? (fr->image.isNull() ? 1 : 0) : -1)
+					.arg(fr && fr->pageLoc ? 1 : 0)
+					.arg(fr ? fr->GetTexture() : -1));
+			}
+			else
+				XR1TEX_LOG(QString("ID spr MISS isPageLoc=%1").arg(isPl ? 1 : 0));
+		}
 		if (!srv)
 		{
 			// Fallback: non-paged Sprite frames own their own Texture.
