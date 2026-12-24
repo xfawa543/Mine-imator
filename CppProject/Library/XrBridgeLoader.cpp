@@ -1151,7 +1151,6 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			s_regTex((uint64_t)(IntType)shapeId, key);
 		return 1;
 	}
-}
 RealType lib_xr_bridge_reg_png(RealType shapeId, StringType filename, RealType ux, RealType uy, RealType uw, RealType uh)
 	{
 		if (!s_texUp || !s_regTex2)
