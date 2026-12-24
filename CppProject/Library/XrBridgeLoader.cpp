@@ -1105,6 +1105,18 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			return 0;
 		}
 
+		// XR1SPR: the id may be a SPRITE asset id - native resolves those
+		// via sprite_exists -> sprite_get_texture -> pageLoc (page + uvRect).
+		// Data (ID probe): FindSprite(21652) = the 64x64 skin sprite, paged,
+		// GetTexture() = 1001460, and native's bind stream shows id=1001460
+		// 2360x. Delegate to the reg_shape body, which registers exactly
+		// that (frame image, or page + uvRect) under the same shape key.
+		if (FindSprite(tid))
+		{
+			if (xr1tLog) XR1TEX_LOG("SPRITE hit - delegating to reg_shape");
+			return lib_xr_bridge_reg_shape(shapeId, textureId);
+		}
+
 		// XR1FIX2: tid is the d3dSRVId (returned by Texture::GetId()).
 		// Resolve it EXACTLY like native Shader::SubmitTexture - through the
 		// static Texture::d3dIdSRVMap (Shader.cpp:728 is the native authority;
