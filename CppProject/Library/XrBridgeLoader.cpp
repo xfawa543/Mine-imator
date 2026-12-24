@@ -1033,7 +1033,9 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		// XR1TEX: full-path diagnostic log (env XR_TEXBIND_LOG=1). The
 		// composite registrations never landed in the dll's s_itemTex
 		// (set_tex_for misses -> white fallback) - this settles WHICH bail
-		// point eats them.
+		// point eats them. Own file (_texreg3.txt): native's BIND probe
+		// holds _texbind.txt open and a second opener on the same path
+		// loses (the 04b6209f run: exe-side probes silently wrote nothing).
 		#define XR1TEX_LOG(msg) \
 		{ \
 			static QFile xr1tFile; \
@@ -1046,9 +1048,6 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 					dir = environment_get_variable("XR_NATIVE_SHAPE_DIR"); \
 				if (!dir.isEmpty() && dir != "-1") \
 				{ \
-					// Own file: native's BIND probe holds _texbind.txt open,
-					// and a second opener on the same path loses (the
-					// 04b6209f run: exe-side probes silently wrote nothing).
 					xr1tFile.setFileName(dir + "_texreg3.txt"); \
 					xr1tOpen = xr1tFile.open(QIODevice::Append | QIODevice::Text); \
 				} \
