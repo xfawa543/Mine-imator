@@ -683,7 +683,7 @@ namespace CppProject
 								// mapped buffer, one line per shape - one run
 								// answers why the character does not render.
 								static int sCensus = 0;
-								if (sCensus < 1200)
+								if (sCensus < 20000)
 								{
 									sCensus++;
 									IntType hideL = idInt(idVar(tl, temp), model_shape_hide_list);
