@@ -1437,6 +1437,19 @@ namespace CppProject
 				if (idVar(rtl, model_part) != null_ && ds_exists(idInt(idVar(rtl, model_part), shape_list), ds_type_list))
 				{
 					ArrType mptex = idArr(rtl, model_part_shape_tex); // ARRAY_t member: idVar (variant ref) would FATAL here
+					// XR1RUTR: the texture array is built lazily by the NATIVE
+					// render path (render_update_tl_resource - the nativeshape
+					// log: "RUTR enter tl=... arrlen=0" -> "RUTR built arrlen=2").
+					// The bridge replaced that path, so tls whose array was never
+					// built (the GIANT character's - 146446/146460/146474 were
+					// absent from the registration log entirely) got NO texture
+					// registration while their shapes still drew = the wrong-
+					// content character. Build on demand, exactly like native.
+					if (mptex.Size() == 0)
+					{
+						render_update_tl_resource(ScopeAny(VarGetInt(rtl)));
+						mptex = idArr(rtl, model_part_shape_tex);
+					}
 					if (mptex.Size() > 0)
 					{
 						VarType shlist = idInt(idVar(rtl, model_part), shape_list);
