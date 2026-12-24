@@ -1345,6 +1345,26 @@ namespace CppProject
 			VarType rt = idVar(rtl, type);
 			if (rt == e_tl_type_BODYPART)
 			{
+				// XR1VB: the bridge replaced the native render entry, so the
+				// per-tl shape vbuffers (built by tl_update_model_shape when
+				// the native pipeline renders the tl) never come into
+				// existence - the giant character's shapes have NO
+				// model_shape_vbuffer_map entries (diag state=0, 553/553
+				// shapes) and draw nothing: the whole character was the
+				// black spot. Build on demand - the same compensation class
+				// as S33's manual render_update_text/item calls.
+				BoolType vbMapOk = ds_exists(idInt(rtl, model_shape_vbuffer_map), ds_type_map);
+				if (!vbMapOk || ds_map_size(idInt(rtl, model_shape_vbuffer_map)) == IntType(0))
+				{
+					tl_update_model_shape(ScopeAny(VarGetInt(rtl)), true);
+					IntType tfvb = file_text_open_append(environment_get_variable("XR_BRIDGE") + "_vbbuild.txt");
+					if (tfvb > IntType(0))
+					{
+						file_text_write_string(tfvb, "VBUILD rtl=" + string(rtl));
+						file_text_writeln(tfvb);
+						file_text_close(tfvb);
+					}
+				}
 				if (idVar(rtl, model_part) != null_ && ds_exists(idInt(idVar(rtl, model_part), shape_list), ds_type_list))
 				{
 					ArrType mptex = idArr(rtl, model_part_shape_tex); // ARRAY_t member: idVar (variant ref) would FATAL here
