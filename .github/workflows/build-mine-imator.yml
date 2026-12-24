@@ -1,4 +1,4 @@
-# build-mine-imator.yml - manual Windows build pipeline for Mine-imator.
+﻿# build-mine-imator.yml - manual Windows build pipeline for Mine-imator.
 #
 # Scope guarantees:
 # - Checks out ONLY this repository (xfawa543/Mine-imator). No other
@@ -134,7 +134,7 @@ jobs:
               Write-Host "Cache miss - trying the cross-run Qt artifact..."
               $hdrs = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/vnd.github+json' }
               try {
-                  $runsList = Invoke-RestMethod -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs?status=success&per_page=15" -Headers $hdrs -TimeoutSec 60
+                  $runsList = Invoke-RestMethod -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs?per_page=15" -Headers $hdrs -TimeoutSec 60
                   $done = $false
                   foreach ($rr in $runsList.workflow_runs) {
                       if ($done) { break }
