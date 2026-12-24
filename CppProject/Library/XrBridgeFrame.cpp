@@ -27,6 +27,7 @@
 #include "Generated/Scripts.hpp"
 #include "AppHandler.hpp"
 #include "AppWindow.hpp"
+#include "Asset/VertexBuffer.hpp"
 #include <QTimer>
 #include <fstream>
 
@@ -675,6 +676,51 @@ namespace CppProject
 						for (IntType si = IntType(0); si < shapeCount; si++)
 						{
 							VarType shape = DsList(idInt(idVar(tl, model_part), shape_list)).Value(si);
+							{
+								// XR1CENSUS: the complete per-shape decision log.
+								// EVERY guard verdict (the early continues AND the
+								// vb guard) plus the vertex/index counts of the
+								// mapped buffer, one line per shape - one run
+								// answers why the character does not render.
+								static int sCensus = 0;
+								if (sCensus < 1200)
+								{
+									sCensus++;
+									IntType hideL = idInt(idVar(tl, temp), model_shape_hide_list);
+									BoolType cHidden = (hideL != null_ && ds_list_find_index(hideL, ObjType(obj_model_shape, shape)->description) > -IntType(1));
+									RealType cAlpha = ObjType(obj_model_shape, shape)->color_alpha;
+									BoolType cMoveReq = ObjType(obj_model_shape, shape)->move_required;
+									ArrType cMptex = idArr(tl, model_part_shape_tex);
+									BoolType cTexBound = (si <= cMptex.Size() - 1);
+									VarType cMapVb = DsMap(idInt(tl, model_shape_vbuffer_map)).Value(shape);
+									BoolType cMapVbNull = (cMapVb == null_);
+									BoolType cMapVbEmpty = (!cMapVbNull ? vbuffer_is_empty(cMapVb) : false);
+									BoolType cShapeOwnNull = (idInt(shape, vbuffer_default) == null_);
+									IntType cVerts = -1, cIdx = -1;
+									if (!cMapVbNull)
+									{
+										VertexBuffer* cVbp = FindVertexBuffer((IntType)cMapVb);
+										if (cVbp)
+										{
+											cVerts = 0; cIdx = 0;
+											for (const Mesh<>* cM : cVbp->meshes)
+												if (cM) { cVerts += cM->numVertices; cIdx += cM->numIndices; }
+										}
+									}
+									BoolType cDrawn = (!cMapVbNull && !cMapVbEmpty);
+									IntType tfc = file_text_open_append(prefix + "_drawcensus.txt");
+									if (tfc > IntType(0))
+									{
+										file_text_write_string(tfc, "CENSUS f=" + string(s_gmlFrame) + " tl=" + string(tl) + " si=" + string(si) + " sid=" + string(shape)
+											+ " hidden=" + string(cHidden) + " alpha=" + string(cAlpha) + " moveReq=" + string(cMoveReq)
+											+ " texBound=" + string(cTexBound) + " mapVbNull=" + string(cMapVbNull) + " mapVbEmpty=" + string(cMapVbEmpty)
+											+ " shapeOwnNull=" + string(cShapeOwnNull) + " verts=" + string(cVerts) + " idx=" + string(cIdx)
+											+ " DRAWN=" + string(cDrawn));
+										file_text_writeln(tfc);
+										file_text_close(tfc);
+									}
+								}
+							}
 							// XR1FIX: the four native render_world_model_part shape guards
 							// (Gml_Scripts_51 render_world_model_part L255-277) - the bridge's
 							// draw loop had NONE of them and drew shapes native SKIPS:
