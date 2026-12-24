@@ -579,6 +579,26 @@ function Build-Qt {
     $qtInstallProbe = Join-Path $qtInstallDirectory "bin\qmake.exe"
     if (Test-Path -LiteralPath $qtInstallProbe) {
         Write-Host "Qt install already present at $qtInstallDirectory - reusing it (no rebuild)."
+
+        # The Release build includes Qt's in-tree freetype headers
+        # (CMakeLists: ${QT_SOURCE_DIR}/qtbase/src/3rdparty/freetype/include),
+        # so the qt5 SOURCE tree must exist even when we skip the compile.
+        $freetypeProbe = Join-Path $qtSourceDirectory "qtbase\src\3rdparty\freetype\include\ft2build.h"
+        if (-not (Test-Path -LiteralPath $freetypeProbe)) {
+            New-Item -ItemType Directory -Path $qtDirectory -Force | Out-Null
+            Write-Host "Cloning Qt $qtRef sources (freetype headers for the Release build)..."
+            & git.exe clone --branch $qtRef --depth 1 https://code.qt.io/qt/qt5.git $qtSourceDirectory
+            if ($LASTEXITCODE -ne 0) { throw "Qt clone failed with exit code $LASTEXITCODE." }
+            Push-Location $qtSourceDirectory
+            try {
+                & perl.exe init-repository --module-subset=qtbase
+                if ($LASTEXITCODE -ne 0) { throw "QtBase initialization failed with exit code $LASTEXITCODE." }
+            }
+            finally {
+                Pop-Location
+            }
+        }
+
         return
     }
 
