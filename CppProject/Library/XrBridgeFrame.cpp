@@ -695,11 +695,11 @@ namespace CppProject
 									VarType cMapVb = DsMap(idInt(tl, model_shape_vbuffer_map)).Value(shape);
 									BoolType cMapVbNull = (cMapVb == null_);
 									BoolType cMapVbEmpty = (!cMapVbNull ? vbuffer_is_empty(cMapVb) : false);
-									BoolType cShapeOwnNull = (idInt(shape, vbuffer_default) == null_);
+									BoolType cShapeOwnNull = (idVar(shape, vbuffer_default) == null_); // Variant member: idInt here FATALs (GetIntRef expects Integer)
 									IntType cVerts = -1, cIdx = -1;
 									if (!cMapVbNull)
 									{
-										VertexBuffer* cVbp = FindVertexBuffer((IntType)cMapVb);
+										VertexBuffer* cVbp = FindVertexBuffer(VarGetInt(cMapVb));
 										if (cVbp)
 										{
 											cVerts = 0; cIdx = 0;
