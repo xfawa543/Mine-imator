@@ -715,7 +715,9 @@ namespace CppProject
 											+ " hidden=" + string(cHidden) + " alpha=" + string(cAlpha) + " moveReq=" + string(cMoveReq)
 											+ " texBound=" + string(cTexBound) + " mapVbNull=" + string(cMapVbNull) + " mapVbEmpty=" + string(cMapVbEmpty)
 											+ " shapeOwnNull=" + string(cShapeOwnNull) + " verts=" + string(cVerts) + " idx=" + string(cIdx)
-											+ " DRAWN=" + string(cDrawn));
+											+ " DRAWN=" + string(cDrawn)
+											+ " mT=" + string(m.Real(IntType(12))) + "," + string(m.Real(IntType(13))) + "," + string(m.Real(IntType(14)))
+											+ " mScale=" + string(sqrt(m.Real(IntType(0)) * m.Real(IntType(0)) + m.Real(IntType(1)) * m.Real(IntType(1)) + m.Real(IntType(2)) * m.Real(IntType(2)))) + "," + string(sqrt(m.Real(IntType(4)) * m.Real(IntType(4)) + m.Real(IntType(5)) * m.Real(IntType(5)) + m.Real(IntType(6)) * m.Real(IntType(6)))) + "," + string(sqrt(m.Real(IntType(8)) * m.Real(IntType(8)) + m.Real(IntType(9)) * m.Real(IntType(9)) + m.Real(IntType(10)) * m.Real(IntType(10)))));
 										file_text_writeln(tfc);
 										file_text_close(tfc);
 									}
