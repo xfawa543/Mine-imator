@@ -1082,7 +1082,7 @@ namespace CppProject
 					// the draw queue? Log every ITEM tl's state at frames 598-602.
 					if (s_gmlFrame >= IntType(598) && s_gmlFrame <= IntType(602))
 					{
-						IntType df = file_text_open_append(prefix + "_itemdiag.txt");
+						IntType df = file_text_open_append(environment_get_variable("XR_BRIDGE") + "\\_itemdiag.txt");
 						if (df > IntType(0))
 						{
 							file_text_write_string(df, "f" + string(s_gmlFrame) + " id=" + string(tl) + " name=" + string(idVar(tl, name)) + " ivb=" + string(idVar(tl, item_vbuffer) != null_) + " temp=" + string(idVar(tl, temp) != null_) + " tvb=" + string(idVar(tl, temp) != null_ && idVar(idVar(tl, temp), item_vbuffer) != null_) + " vis=" + string(idArr(tl, value_inherit).Value(e_value_VISIBLE)) + " alpha=" + string(idArr(tl, value_inherit).Value(e_value_ALPHA)) + " mat=(" + string(m.Real(IntType(12))) + "," + string(m.Real(IntType(13))) + "," + string(m.Real(IntType(14))) + ")");
@@ -1173,7 +1173,7 @@ namespace CppProject
 						VarType svb = (tmpv == null_) ? VarType(null_) : idVar(tmpv, shape_vbuffer);
 						bool svbReal = (svb != null_ && !is_undefined(svb));
 						bool svbEmpty = (svbReal && vbuffer_is_empty(svb));
-						IntType tf4 = file_text_open_append(prefix + "_tlcensus.txt");
+						IntType tf4 = file_text_open_append(environment_get_variable("XR_BRIDGE") + "\\_tlcensus.txt");
 						if (tf4 > IntType(0))
 						{
 							file_text_write_string(tf4, "SDEF f=" + string(s_gmlFrame) + " i=" + string(i) + " id=" + string(tl) + " type=" + string(idVar(tl, type)) + " name=" + string(idVar(tl, name)) + " temp=" + string(tmpv != null_) + " svbReal=" + string(svbReal) + " svbEmpty=" + string(svbEmpty));
@@ -1378,7 +1378,10 @@ namespace CppProject
 								static int xr1fCalls = 0;
 								if (xr1fCalls < 40) {
 									xr1fCalls++;
-									IntType tf = file_text_open_append(prefix + "_texreg.txt");
+									// S138o: prefix lives in the frame function's scope;
+									// this block runs in xr_bridge_register_textures -
+									// use the env path directly (the same XR_BRIDGE).
+									IntType tf = file_text_open_append(environment_get_variable("XR_BRIDGE") + "\\_texreg.txt");
 									if (tf > IntType(0)) {
 										file_text_write_string(tf, "FRAME_REG rtl=" + string(rtl) + " shapeH=" + string(shapeH) + " rspr=" + string(rspr) + " key=" + string(-(rtl * IntType(8388608) + shapeH)) + " rspr>0=" + string(rspr > IntType(0)));
 										file_text_writeln(tf);
