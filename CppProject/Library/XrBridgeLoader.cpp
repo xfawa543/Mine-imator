@@ -1054,13 +1054,18 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 			return 0;
 		}
 
-		// XR1FIX: tid is the d3dSRVId (returned by Texture::GetId()).
-		// The static Texture::d3dIdSRVMap may be a different copy (static lib
-		// multi-instance). Find the Texture object by iterating Sprite frames
-		// and matching d3dSRVId, then use its live d3dSRV.
-		ID3D11ShaderResourceView* srv = nullptr;
+		// XR1FIX2: tid is the d3dSRVId (returned by Texture::GetId()).
+		// Resolve it EXACTLY like native Shader::SubmitTexture - through the
+		// static Texture::d3dIdSRVMap (Shader.cpp:728 is the native authority;
+		// the map is populated for every Texture and FrameBuffer surface in
+		// this module). The previous Sprite-frame iteration missed standalone
+		// textures (texture_create_square skins: 53/53 calls bailed, 0 OK in
+		// the d111cba7 run) because such textures are never attached to a
+		// Sprite - the map lookup is the fix.
+		ID3D11ShaderResourceView* srv = Texture::d3dIdSRVMap.value(tid, nullptr);
+		if (!srv)
 		{
-			// Iterate all Sprite frames to find Texture with d3dSRVId == tid
+			// Fallback: non-paged Sprite frames own their own Texture.
 			for (Sprite* spr : Sprite::allSprites)
 			{
 				for (Sprite::Frame* fr : spr->frames)
@@ -1076,7 +1081,7 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		}
 		if (!srv)
 		{
-			if (xr1tLog) XR1TEX_LOG("bail: SRV not found via Sprite iteration");
+			if (xr1tLog) XR1TEX_LOG("bail: SRV not in d3dIdSRVMap");
 			return 0;
 		}
 
