@@ -1238,7 +1238,10 @@ RealType lib_xr_bridge_reg_png(RealType shapeId, StringType filename, RealType u
 		RealType v0, RealType v1, RealType v2, RealType v3,
 		RealType v4, RealType v5, RealType v6, RealType v7)
 	{
-		if (s_frameIndex != 900)
+		// XRDEFB: the old frame-900 gate never fired in marker runs (bridge
+		// frame index stays < 100 there). Occurrence cap instead.
+		static int sDiagMCalls = 0;
+		if (sDiagMCalls++ >= 120)
 			return 0;
 		XrDiag("mdiag tag=" + std::to_string((IntType)tag) +
 			" idx=" + std::to_string((IntType)idx) +
@@ -1254,7 +1257,10 @@ RealType lib_xr_bridge_reg_png(RealType shapeId, StringType filename, RealType u
 	// Read-only: resolves the vbuffer for vertex/index counts, changes nothing.
 	RealType lib_xr_bridge_diag_shape(RealType tlId, RealType shapeIdx, RealType vbId, RealType state)
 	{
-		if (s_frameIndex != 900)
+		// XRDEFB: frame-900 gate -> occurrence cap (marker runs never reach
+		// frame 900; the 4/36 mesh-instability hunt needs per-frame data).
+		static int sDiagSCalls = 0;
+		if (sDiagSCalls++ >= 600)
 			return 0;
 		int verts = -1, idxs = -1, meshes = -1;
 		IntType vbi = (IntType)vbId;
