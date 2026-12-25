@@ -1423,7 +1423,21 @@ namespace CppProject
 						}
 					}
 				}
-				if (!vbMapOk || ds_map_size(idInt(rtl, model_shape_vbuffer_map)) == IntType(0))
+				// XR1VB2: a NON-empty map can still hold EMPTY buffers (the
+				// planks family: mapVbEmpty=1 verts=0 in the census while
+				// native draws them) - the fill ran before the shape meshes
+				// were ready. Rebuild when the FIRST mapped buffer is empty.
+				BoolType vbAnyEmpty = false;
+				if (vbMapOk && ds_map_size(idInt(rtl, model_shape_vbuffer_map)) > IntType(0))
+				{
+					VarType firstKey = ds_map_find_first(idInt(rtl, model_shape_vbuffer_map));
+					if (!is_undefined(firstKey))
+					{
+						VarType firstVb = DsMap(idInt(rtl, model_shape_vbuffer_map)).Value(firstKey);
+						vbAnyEmpty = (firstVb == null_) || vbuffer_is_empty(firstVb);
+					}
+				}
+				if (!vbMapOk || ds_map_size(idInt(rtl, model_shape_vbuffer_map)) == IntType(0) || vbAnyEmpty)
 				{
 					tl_update_model_shape(ScopeAny(VarGetInt(rtl)), true);
 					IntType tfvb = file_text_open_append(environment_get_variable("XR_BRIDGE") + "_vbbuild.txt");
