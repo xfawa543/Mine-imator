@@ -722,14 +722,21 @@ namespace CppProject
 		StringType eq = environment_get_variable(/*"XR_AUTO_QUALITY"*/ STR(4073));
 		if (eq == /*"1"*/ STR(1093))
 			qual = IntType(1);
-		ObjType(obj_popup, global::_app->popup_exportmovie)->format = /*"mp4"*/ STR(61);
+		// S146: XR_AUTO_FORMAT - the native side's lossless test data. A png
+		// frame sequence = the native equivalent of the XR runs' per-frame
+		// BMPs: export_update's png branch does surface_save_lib per frame,
+		// skips the movie encoder, and the bridge takeover is disabled for
+		// png by design. Default mp4 = unchanged behavior.
+		StringType efmt = environment_get_variable("XR_AUTO_FORMAT");
+		StringType fmt = ((efmt == /*""*/ STR(0) || efmt == /*"-1"*/ STR(4053)) ? /*"mp4"*/ STR(61) : efmt);
+		ObjType(obj_popup, global::_app->popup_exportmovie)->format = fmt;
 		ObjType(obj_popup, global::_app->popup_exportmovie)->framespersecond = gmlGlobal::fps;
 		ObjType(obj_popup, global::_app->popup_exportmovie)->high_quality = qual;
 		ObjType(obj_popup, global::_app->popup_exportmovie)->bit_rate = IntType(2500000);
 		ObjType(obj_popup, global::_app->popup_exportmovie)->include_audio = true;
 		global::_app->export_filename = global::_app->xr_auto_export_out;
 		global::_app->exportmovie_marker_previous = global::_app->timeline_marker;
-		global::_app->exportmovie_format = /*"mp4"*/ STR(61);
+		global::_app->exportmovie_format = fmt;
 		global::_app->exportmovie_framespersecond = gmlGlobal::fps;
 		global::_app->exportmovie_high_quality = qual;
 		global::_app->exportmovie_current_sound = null_;

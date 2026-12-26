@@ -285,12 +285,15 @@ static void SaveBmp(const char* path, const uint32_t* px, int w, int h) {
 	memcpy(ihdr + 20, &imgBytes, 4);
 	fwrite(ihdr, 1, 40, f);
 	// S53: meshPixels_ bytes are R,G,B,A (GL_RGBA readback); BMP wants
-	// B,G,R,A - swap R/B per pixel. S53b: meshPixels_ rows are BOTTOM-UP
-	// (the backend flip moved into read_frame), and BMP rows are bottom-up
-	// too - so row y maps directly.
+	// B,G,R,A - swap R/B per pixel.
+	// S137c: the S53b row assumption is STALE - since S78 the lib returns
+	// TOP-DOWN rows (read_frame copies straight, the mp4 is correct), but
+	// this writer still mapped row y directly = every SaveBmp BMP (the
+	// xr_<frame>.bmp export AND the page/tex dumps) was VERTICALLY FLIPPED.
+	// BMP rows are bottom-up: read the TOP-DOWN source bottom-first.
 	std::vector<uint8_t> row(rowBytes);
 	for (int y = 0; y < h; y++) {
-		const uint8_t* src = (const uint8_t*)px + (size_t)y * rowBytes;
+		const uint8_t* src = (const uint8_t*)px + (size_t)(h - 1 - y) * rowBytes;
 		for (int x = 0; x < w; x++) {
 			row[x * 4 + 0] = src[x * 4 + 2];
 			row[x * 4 + 1] = src[x * 4 + 1];
@@ -654,7 +657,14 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 		const uint32_t r2 = (fr > 255.f) ? 255u : (uint32_t)(fr + 0.5f);
 		const uint32_t g2 = (fg > 255.f) ? 255u : (uint32_t)(fg + 0.5f);
 		const uint32_t b2 = (fb > 255.f) ? 255u : (uint32_t)(fb + 0.5f);
-		const uint32_t a2 = (uint32_t)(s_drawAlpha * 255.0f + 0.5f);
+		// XR1VCUSTOM: the alpha byte carries the per-vertex custom.z (native's
+		// vertex-baked emissive, MI vertex vdat byte 1). The shader does
+		// max(uEmissive, vColor.a * uDefaultEmissive). The old S139b bake
+		// put s_drawAlpha here (=1.0 for opaque tl's) which added a flat
+		// +1.0 diffuse and blew every mesh out to white.
+		uint32_t vdat = 0; memcpy(&vdat, src + 28, 4);
+		const float vemis = (float)((vdat >> 8) & 0xFF) / 255.0f;
+		const uint32_t a2 = (uint32_t)(vemis * 255.0f + 0.5f);
 		o.color = (a2 << 24) | (r2 << 16) | (g2 << 8) | b2;
 		// MI Z-up -> mesh path Y-up: swap y/z (position + normal).
 		// S61: gated by the axis mode for the item orientation sweep.
@@ -997,6 +1007,32 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 		}
 	}
 	// S4 debug: log the first mesh's first 4 UV pairs + texture key per frame.
+	// XR1BIGUV: also log the first 4 BIG meshes (verts>=100 = the giant
+	// character) - their UVs + the active rect, so the sampled page texel
+	// can be verified against the page dump directly.
+	static int uvBigDbg = 0;
+	if (uvBigDbg < 4 && q.verts.size() >= 100 && q.texId == 2 && q.uvs.size() >= 8) {
+		uvBigDbg++;
+		char dbg[320];
+		snprintf(dbg, sizeof(dbg), "BIGUV f=%d texId=%llu rect=(%.4f,%.4f,%.4f,%.4f) uv0=(%.4f,%.4f) uv1=(%.4f,%.4f) uv2=(%.4f,%.4f) uv3=(%.4f,%.4f)\r\n",
+			frameIndexTotal, (unsigned long long)q.texId,
+			s_curUx, s_curUy, s_curUw, s_curUh,
+			q.uvs[0], q.uvs[1], q.uvs[2], q.uvs[3], q.uvs[4], q.uvs[5], q.uvs[6], q.uvs[7]);
+		char lp[MAX_PATH];
+		snprintf(lp, sizeof(lp), "%s\\xr_bridge_log.txt", s_outDir.c_str());
+		FILE* lf = fopen(lp, "ab");
+		if (lf) { fputs(dbg, lf); fclose(lf); }
+		if (q.verts.size() >= 4) {
+			const MeshRasterVertex& v0 = q.verts[0];
+			const MeshRasterVertex& v1 = q.verts[1];
+			const MeshRasterVertex& v2 = q.verts[2];
+			char dbg2[320];
+			snprintf(dbg2, sizeof(dbg2), "BIGVTX n=%zu idx=%zu v0=(%.2f,%.2f,%.2f) v1=(%.2f,%.2f,%.2f) v2=(%.2f,%.2f,%.2f)\r\n",
+				q.verts.size(), q.idx.size(), v0.px, v0.py, v0.pz, v1.px, v1.py, v1.pz, v2.px, v2.py, v2.pz);
+			FILE* lf2 = fopen(lp, "ab");
+			if (lf2) { fputs(dbg2, lf2); fclose(lf2); }
+		}
+	}
 	static int uvFrameDbg = 0;
 	if (uvFrameDbg < 3 && q.uvs.size() >= 8) {
 		uvFrameDbg++;
@@ -1230,6 +1266,20 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 		const float fx = (float)(s_camT[0] - s_camF[0]);
 		const float fy = (float)(s_camT[2] - s_camF[2]);
 		const float fz = (float)(s_camT[1] - s_camF[1]);
+		// S145: gate the whole-draw crossing drop on PAPER-THIN world basis.
+		// The original S89j dropped EVERY draw with vertices on both sides of
+		// the camera plane - but the GPU clips crossing triangles
+		// per-triangle at the near plane (the core shader projects in clip
+		// space), which is exactly what native does. The blunt drop killed
+		// CHUNKY geometry that merely pokes behind the camera: the 496-vert
+		// 128-unit giant block structure (tl 141853, 15/496 verts behind)
+		// = the gray character filling native's center - B1's final layer.
+		// Paper-thin draws keep the drop (the S96 per-triangle path already
+		// handles their crossing ribbons; this catches the rest).
+		float cbx2 = s_world[0] * s_world[0] + s_world[1] * s_world[1] + s_world[2] * s_world[2];
+		float cby2 = s_world[4] * s_world[4] + s_world[5] * s_world[5] + s_world[6] * s_world[6];
+		float cbz2 = s_world[8] * s_world[8] + s_world[9] * s_world[9] + s_world[10] * s_world[10];
+		float cbmin2 = cbx2 < cby2 ? (cbx2 < cbz2 ? cbx2 : cbz2) : (cby2 < cbz2 ? cby2 : cbz2);
 		int behind = 0, front = 0;
 		for (int v = 0; v < numVerts; v++) {
 			const MeshRasterVertex& o = q.verts[v];
@@ -1237,7 +1287,7 @@ XRB_API void xr_bridge_draw_mesh(const void* vdata, int numVerts, int stride,
 			const float d = dx * fx + dy * fy + dz * fz;
 			if (d < 0.0f) behind++; else front++;
 		}
-		if (behind > 0 && front > 0) {
+		if (behind > 0 && front > 0 && cbmin2 < 0.000004f) {
 			static int s_crossLogged = 0;
 			if (s_crossLogged < 20) {
 				char lp[MAX_PATH];
@@ -1314,6 +1364,36 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 		if (lf) { fputs(dbg, lf); fclose(lf); }
 	}
 	glBindTexture(GL_TEXTURE_2D, t);
+	// XR1HALF: 4096-page half-res upload A/B. The sampler returns
+	// (0,0,0,0) for the 4096 pages on this driver while the CPU/GL
+	// data is verified skin - test whether a 2048 upload fixes the
+	// sampling (a MAX_TEXTURE_SIZE / texStorage state quirk).
+	static int sHalfRes = -1;
+	if (sHalfRes < 0) { const char* e = getenv("XFAWA_PAGE_HALF_RES"); sHalfRes = (e && atoi(e) == 0) ? 0 : 1; } // XR1HALF: DEFAULT ON - the 4096 pages sample (0,0,0,0) on this driver
+	const uint8_t* upRGBA = rgba;
+	int upW = w, upH = h;
+	// S141: keep the ORIGINAL page dims - the dump gates + diag sizes below
+	// must see the source's true size, not XR1HALF's mutated w/h (with
+	// half-res on, the old `w >= 4096` page-dump gate never fired, SaveBmp
+	// would write mutated dims, and s_diagTexSize mis-mapped the retained
+	// full-res copy for the CPU expected-sampling probes).
+	const int origW = w, origH = h;
+	if (sHalfRes && w >= 4096) {
+		upW = w / 2; upH = h / 2;
+		static std::vector<uint8_t> half;
+		half.resize((size_t)upW * upH * 4);
+		for (int y = 0; y < upH; y++)
+			for (int x = 0; x < upW; x++)
+				for (int c = 0; c < 4; c++) {
+					const int s00 = (((size_t)(y * 2) * w) + (x * 2)) * 4 + c;
+					const int s10 = s00 + 4;
+					const int s01 = s00 + (size_t)w * 4;
+					const int s11 = s01 + 4;
+					half[((size_t)y * upW + x) * 4 + c] = (uint8_t)((rgba[s00] + rgba[s10] + rgba[s01] + rgba[s11]) / 4);
+				}
+		upRGBA = half.data();
+		w = upW; h = upH; // the chain + the level-0 size follow
+	}
 	// S39b: point sampling option - MI renders 1-texel-per-face pixel-art
 	// skins with point sampling; GL_LINEAR blends every face edge 50/50 with
 	// the neighbouring atlas texel (dark seams + mush). Env A/B gate.
@@ -1345,14 +1425,41 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	// mipmaps and never moires). MIN = trilinear for ALL textures now (the
 	// smooth minification); MAG keeps NEAREST for the small pixel-art so the
 	// close-range crispness the user demanded is untouched.
-	const GLint magFilt = bigTex ? GL_LINEAR : (sTexNearest ? GL_NEAREST : GL_LINEAR);
-	const GLint minFilt = GL_LINEAR_MIPMAP_LINEAR;
+	// XR1MAG: XFAWA_PAGE_MAG_NEAREST=1 - the uploaded PAGE textures host the
+	// pixel-art skins; a giant character magnifies its 64x64 slot 20x+ and
+	// LINEAR MAG blurs it (native point-samples the standalone 64x64 with
+	// NEAREST = the crisp MC blocks). The S90g bigTex split keyed on the
+	// TEXTURE size, but the blur keys on the MAGNIFICATION - force NEAREST
+	// MAG for the uploaded textures when the env is set.
+	static int sPageMagNearest = -1;
+	if (sPageMagNearest < 0) { const char* e = getenv("XFAWA_PAGE_MAG_NEAREST"); sPageMagNearest = (e && atoi(e) == 1) ? 1 : 0; }
+	const GLint magFilt = sPageMagNearest ? GL_NEAREST : (bigTex ? GL_LINEAR : (sTexNearest ? GL_NEAREST : GL_LINEAR));
+	// XR1MINTEST: XFAWA_PAGE_MIN_NEAREST=1 forces MIN=NEAREST for big
+	// textures - bypasses the mipmap chain entirely. If the character
+	// APPEARS with this on, the 4096-page mipmap chain is INCOMPLETE
+	// (incomplete texture samples as (0,0,0,0) = the invisible character).
+	static int sPageMinNearest = -1;
+	if (sPageMinNearest < 0) { const char* e = getenv("XFAWA_PAGE_MIN_NEAREST"); sPageMinNearest = (e && atoi(e) == 1) ? 1 : 0; }
+	const GLint minFilt = (sPageMinNearest && bigTex) ? GL_NEAREST : GL_LINEAR_MIPMAP_LINEAR;
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilt);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilt);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+	// S140 (XR1HALF2): the level-0 upload must use the ACTUAL upload buffer.
+	// XR1HALF halves w/h for >=4096 pages but this line still passed `rgba`
+	// (the FULL 4096x4096 source): the driver consumed only the first
+	// 2048x2048x4 = 16MB = the page's TOP QUARTER remapped 2x horizontally,
+	// so the skin slot (page row ~1910-1924, byte offset ~31MB) never entered
+	// the texture, and the character's UV rect (0.8118,0.4648) sampled a
+	// transparent slot near page (638,477) -> texD=(0,0,0,0) = the invisible
+	// character (B1). The mip chain already read `upRGBA` (see chainSrc) -
+	// only level 0 was left on the old pointer. Every B1 evidence item fits:
+	// CPU page dump has the skin (dump reads the source), bindings fine,
+	// =6 UV fingerprint fine, MIN=NEAREST no change (level 0 wrong either
+	// way), a=0 (the texture is COMPLETE - it just holds the wrong region).
+	// No-op when XFAWA_PAGE_HALF_RES=0 or w<4096 (upRGBA == rgba then).
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, upRGBA);
 	// S89c/S90f: the manual mipmap chain - pure C++ box downscale, no GL3
 	// extensions (the wgl glGenerateMipmap fetch may silently fail, which
 	// left the mipmap MIN filter sampling an INCOMPLETE texture). Each
@@ -1370,7 +1477,8 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 		// now reads the source `rgba` directly; the single persistent scratch
 		// pair alternates as the src/dst of the geometric levels.
 		int lw = w, lh = h, level = 1;
-		const uint8_t* prevData = rgba;
+	const uint8_t* chainSrc = upRGBA; // XR1HALF: the chain must build from the ACTUAL uploaded buffer
+		const uint8_t* prevData = chainSrc;
 		static std::vector<uint8_t> scratchA, scratchB;
 		while (lw > 1 || lh > 1)
 		{
@@ -1418,11 +1526,24 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	static int pageDumped = 0;
 	static int sPageDumpGate = -1;
 	if (sPageDumpGate < 0) { const char* e = getenv("XFAWA_TEX_DUMP"); sPageDumpGate = (e && atoi(e) == 1) ? 1 : 0; }
-	if (sPageDumpGate && w >= 4096 && pageDumped < 2) {
+	if (sPageDumpGate && origW >= 4096 && pageDumped < 6) { // S141: original dims
 		pageDumped++;
 		char pp[MAX_PATH];
 		snprintf(pp, sizeof(pp), "%s\\page_dump_%llu.bmp", s_outDir.c_str(), (unsigned long long)id);
-		SaveBmp(pp, (const uint32_t*)rgba, w, h);
+		SaveBmp(pp, (const uint32_t*)rgba, origW, origH); // S141
+		// XR1GLREAD: read the JUST-UPLOADED level 0 BACK from GL and dump it.
+		// If this differs from page_dump_* = the upload itself is broken
+		// (state/pixelstore/driver), not the CPU data.
+		static int glReads = 0;
+		if (glReads < 2) { glReads++;
+			std::vector<uint8_t> back((size_t)w * h * 4);
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+			glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, back.data());
+			GLenum rerr = glGetError();
+			char gp[MAX_PATH];
+			snprintf(gp, sizeof(gp), "%s\\gl_readback_%llu_err0x%04X.bmp", s_outDir.c_str(), (unsigned long long)id, (unsigned)rerr);
+			SaveBmp(gp, (const uint32_t*)back.data(), w, h);
+		}
 	}
 	// S4c DIAG: dump every standalone upload (cap 48) + retain RGBA for CPU
 	// expected-sampling. Byte order: QImage Format_RGBA8888 rows, R,G,B,A,
@@ -1437,12 +1558,12 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	if (sTexDumpBig < 0) { const char* e = getenv("XFAWA_TEX_DUMP_BIG"); sTexDumpBig = (e && atoi(e) == 1) ? 1 : 0; }
 	// S83: XFAWA_TEX_DUMP_BIG=1 also dumps the 4096 pages (the surface
 	// pictures live in them; 64MB BMPs - one frame only).
-	if (sTexDumpGate && (sTexDumpBig || w < 4096) && diagDumps < 48) {
+	if (sTexDumpGate && (sTexDumpBig || origW < 4096) && diagDumps < 48) { // S141
 		diagDumps++;
 		char pp[MAX_PATH];
 		snprintf(pp, sizeof(pp), "%s\\tex_%llu_%dx%d.bmp", s_outDir.c_str(),
-			(unsigned long long)id, w, h);
-		SaveBmp(pp, (const uint32_t*)rgba, w, h);
+			(unsigned long long)id, origW, origH);
+		SaveBmp(pp, (const uint32_t*)rgba, origW, origH);
 	}
 	// S42: retention now byte-capped (was unbounded - name-tag re-uploads
 	// with fresh keys grew ~5GB of RAM per full export on a 4GB box).
@@ -1457,7 +1578,7 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 			s_diagTexData.clear(); s_diagTexSize.clear(); sDiagBytes = 0;
 		}
 		s_diagTexData[id].assign(rgba, rgba + byteCount);
-		s_diagTexSize[id] = { w, h };
+		s_diagTexSize[id] = { origW, origH }; // S141: retained copy = full source
 		sDiagBytes += byteCount;
 	}
 	// S4 debug: verify the page pixels are not blank/zero.
@@ -1465,11 +1586,11 @@ XRB_API int xr_bridge_tex(uint64_t id, int w, int h, const uint8_t* rgba)
 	if (texDbg < 3) {
 		texDbg++;
 		uint64_t nz = 0;
-		const size_t total = (size_t)w * h * 4;
+		const size_t total = (size_t)origW * origH * 4; // S141
 		for (size_t i = 0; i < total; i++) if (rgba[i] != 0) nz++;
 		char dbg[160];
 		snprintf(dbg, sizeof(dbg), "tex id=%llu %dx%d nonzeroBytes=%llu (%.1f%%)\r\n",
-			(unsigned long long)id, w, h, (unsigned long long)nz, 100.0 * nz / total);
+			(unsigned long long)id, origW, origH, (unsigned long long)nz, 100.0 * nz / total);
 		OutputDebugStringA(dbg);
 		char lp[MAX_PATH];
 		snprintf(lp, sizeof(lp), "%s\\xr_bridge_log.txt", s_outDir.c_str());
@@ -1639,6 +1760,13 @@ XRB_API void xr_bridge_set_draw_mix(double color, double percent)
 // the vertical sliver) - the GML passes it per item; the mesh queue
 // composes it into the world matrix (the native bakes it into the TL
 // matrix chain that the bridge's item path drops).
+// XR1SRVMAP: the exe's Texture::d3dIdSRVMap = a different instance from
+// the dll's (separate modules, separate static members). The exe populates
+// THIS map via xr_bridge_register_srv. The reg_texture resolves through it.
+static std::unordered_map<int64_t, void*> s_srvMap;
+XRB_API void xr_bridge_register_srv(int64_t id, int64_t srvPtr) {
+	s_srvMap[id] = (void*)srvPtr;
+}
 XRB_API void xr_bridge_set_draw_state(double a, double color, double mixColor,
 	double mixPercent, double emissive)
 {
@@ -1656,7 +1784,9 @@ XRB_API void xr_bridge_set_draw_state(double a, double color, double mixColor,
 	if (mixPercent < 0.0) mixPercent = 0.0;
 	if (mixPercent > 1.0) mixPercent = 1.0;
 	s_drawMixPercent = (float)mixPercent;
-	s_drawEmissive = (emissive < 0.0) ? 0.0f : (float)emissive;
+	static float sEmiS = -1.0f;
+	if (sEmiS < 0) { const char* e2 = getenv("XFAWA_EMISSIVE_SCALE"); sEmiS = (e2 && atof(e2) >= 0) ? (float)atof(e2) : 1.0f; }
+	s_drawEmissive = (emissive < 0.0) ? 0.0f : (float)emissive * sEmiS;
 }
 
 // S56: the glow state in a SEPARATE export - the new GML calls this right
@@ -1753,27 +1883,147 @@ XRB_API void xr_bridge_set_lights(int amount, const double* data, double sx, dou
 	// "overbright" that motivated the drop was garbage-args corruption from
 	// the 9-arg ABI mismatch, NOT the light shape. Keep all lights.
 	// Env XFAWA_DROP_LIGHTS=1 restores the drop (diagnostics only).
+	// S138o LIGHT-SEMANTICS EXPERIMENT: XFAWA_LIGHT_OVERRIDE="x,y,z,range"
+	// replaces ALL lights with ONE white point light at the override position
+	// (the sun zeroed). The controlled-lighting test: the wall's falloff is
+	// then computable on paper and comparable per pixel between the two
+	// engines' semantics. light0 = a zero-color sun (off), light1 = the probe.
+	{
+		static char sLightOv[128] = "";
+		static int sLightOvInit = -1;
+		if (sLightOvInit < 0) {
+			const char* e = getenv("XFAWA_LIGHT_OVERRIDE");
+			if (e && *e) { strncpy(sLightOv, e, sizeof(sLightOv) - 1); sLightOvInit = 1; }
+			else sLightOvInit = 0;
+		}
+		if (sLightOvInit == 1 && sLightOv[0]) {
+			float ox = 0, oy = 0, oz = 0, or_ = 100;
+			if (sscanf(sLightOv, "%f,%f,%f,%f", &ox, &oy, &oz, &or_) == 4) {
+				float buf[16] = {};
+				// light0: the sun OFF (zero color, the direction irrelevant)
+				buf[0] = 0; buf[1] = 0; buf[2] = 1; buf[3] = 1e6f;
+				buf[4] = 0; buf[5] = 0; buf[6] = 0; buf[7] = 0;
+				// light1: the probe point light (MI coords, swapped to GL x,z,y)
+				buf[8] = ox; buf[9] = oz; buf[10] = -oy;
+				buf[11] = or_;
+				buf[12] = 1.0f; buf[13] = 1.0f; buf[14] = 1.0f; buf[15] = 1;
+				XrTileSetLights(2, buf, 0, 1, 0, 0, 0, 0, 0, 1.0f, 2.2f);
+				char dbgL[160];
+				snprintf(dbgL, sizeof(dbgL), "LIGHTOV probe light=(%.1f,%.1f,%.1f) range=%.1f\r\n", ox, oy, oz, or_);
+				char lpL[MAX_PATH];
+				snprintf(lpL, sizeof(lpL), "%s\\xr_bridge_log.txt", s_outDir.c_str());
+				FILE* lfL = fopen(lpL, "ab");
+				if (lfL) { fputs(dbgL, lfL); fclose(lfL); }
+				return;
+			}
+		}
+	}
 	{
 		static int dp = -1;
 		if (dp < 0) { const char* e = getenv("XFAWA_DROP_LIGHTS"); dp = (e && atoi(e) == 1) ? 1 : 0; }
 		if (dp == 1 && n > 1) n = 1;
 	}
+	// XR1SUN: XFAWA_SUN_ONLY=1 keeps ONLY light0 (the sun, verbatim with
+	// the y/z swap) and drops every point light. The 93-light red sea on
+	// this template washes every character vertex to red under the frozen
+	// lib's per-vertex lighting (S138j per-pixel is not in the frozen lib's
+	// tile build) - the single-light A/B settles whether the wash is the
+	// point lights or something else. Diagnostics gate, off by default.
+	static int sSunOnly = -1;
+	if (sSunOnly < 0) { const char* e = getenv("XFAWA_SUN_ONLY"); sSunOnly = (e && atoi(e) == 1) ? 1 : 0; }
+	if (sSunOnly && amount >= 1) {
+		float sunBuf[8];
+		sunBuf[0] = (float)data[0]; sunBuf[1] = (float)data[2]; sunBuf[2] = (float)data[1];
+		sunBuf[3] = (float)data[3];
+		sunBuf[4] = (float)data[4]; sunBuf[5] = (float)data[5]; sunBuf[6] = (float)data[6];
+		sunBuf[7] = (float)data[7];
+		const uint32_t ambS = (uint32_t)(int64_t)ambientAbgr;
+		XrTileSetLights(1, sunBuf,
+			(float)sx, (float)sz, (float)sy,
+			(float)(ambS & 0xFF) / 255.0f,
+			(float)((ambS >> 8) & 0xFF) / 255.0f,
+			(float)((ambS >> 16) & 0xFF) / 255.0f,
+			(int)(int64_t)tonemapper, (float)exposure, (float)gamma);
+		return;
+	}
 	float buf[64 * 8];
+	// XR1CAL: XFAWA_POINT_LIGHT_SCALE - the point lights' rgb gain (the sun
+	// untouched). The 93-light red sea on this template washes every
+	// character vertex under the frozen lib's per-vertex lighting (native
+	// applies them per-pixel and stays balanced) - this is the calibration
+	// knob for the A/B, default 1.0 = verbatim.
+	static float sPtScale = -1.0f;
+	if (sPtScale < 0) { const char* e = getenv("XFAWA_POINT_LIGHT_SCALE"); sPtScale = (e && atof(e) > 0) ? (float)atof(e) : 1.0f; }
+	// XR1SUNSC: XFAWA_SUN_SCALE - the sun's rgb gain (light 0 only). The
+	// template's sun = (2.0, 1.94, 1.79) OVERDRIVEN; without shadow mapping
+	// the sun lights the interior walls that native's shadow map blocks -
+	// the calibration knob tames the sun's unshadowed reach.
+	static float sSunScale = -1.0f;
+	if (sSunScale < 0) { const char* e = getenv("XFAWA_SUN_SCALE"); sSunScale = (e && atof(e) > 0) ? (float)atof(e) : 1.0f; }
+	// XR1EMIS: XFAWA_EMISSIVE_SCALE - the per-draw emissive gain. The
+	// character's emissive = 1.0 adds a flat +1 to the diffuse, making the
+	// character glow brighter than native. The knob scales it.
+	static float sEmisScale = -1.0f;
+	if (sEmisScale < 0) { const char* e = getenv("XFAWA_EMISSIVE_SCALE"); sEmisScale = (e && atof(e) >= 0) ? (float)atof(e) : 1.0f; }
+	// XR1RNG: XFAWA_LIGHT_RANGE_SCALE - the point lights' range gain. The
+	// template's far walls are over-lit in the bridge (41% of the frame =
+	// the top/bottom wall bands brighter than native): the linear falloff
+	// reaches too far. Shrinking the ranges makes the far walls fall out
+	// of the attenuation = dark like native. Default 1.0 = verbatim.
+	static float sRngScale = -1.0f;
+	if (sRngScale < 0) { const char* e = getenv("XFAWA_LIGHT_RANGE_SCALE"); sRngScale = (e && atof(e) > 0) ? (float)atof(e) : 1.0f; }
+	// XR1SUNRNG: XFAWA_SUN_RANGE_SCALE - the SUN's range gain. The interior
+	// walls are SUNLIT in the bridge while native's are shadowed (the roof
+	// blocks the sun - the missing shadow mapping). Shrinking the sun's
+	// range makes the far interior fall out of the sun = the poor man's
+	// occlusion. Default 1.0 = verbatim.
+	static float sSunRng = -1.0f;
+	if (sSunRng < 0) { const char* e = getenv("XFAWA_SUN_RANGE_SCALE"); sSunRng = (e && atof(e) > 0) ? (float)atof(e) : 1.0f; }
 	for (int i = 0; i < n; i++) {
 		const int o = i * 8;
-		// S37: the light data is MI-world (Z-up); the bridge's vertex world
-		// space is the swapped GL space (Y-up) - swap y/z per light or the
-		// lights sit in wrong positions (black at many angles).
+		// XR1LSWAP: the exe's vertex packer swaps MI Z-up -> GL Y-up
+		// (xr_bridge.cpp vertSwapMode default 0 swaps y/z). The lights MUST
+		// live in the same space as the vertices or the point lights sit at
+		// mirrored heights (the red point light landed ON the character and
+		// painted it red). Swap y/z exactly like the vertices.
 		buf[o + 0] = (float)data[o + 0];
 		buf[o + 1] = (float)data[o + 2];
 		buf[o + 2] = (float)data[o + 1];
-		buf[o + 3] = (float)data[o + 3];
-		buf[o + 4] = (float)data[o + 4];
-		buf[o + 5] = (float)data[o + 5];
-		buf[o + 6] = (float)data[o + 6];
+		buf[o + 3] = (i > 0) ? (float)data[o + 3] * sRngScale : (float)data[o + 3] * sSunRng;
+		if (i == 0 && sSunScale != 1.0f) {
+			// XR1SUNSC: the sun's rgb scaled (the unshadowed-reach knob)
+			buf[o + 4] = (float)data[o + 4] * sSunScale;
+			buf[o + 5] = (float)data[o + 5] * sSunScale;
+			buf[o + 6] = (float)data[o + 6] * sSunScale;
+		} else if (i > 0 && sPtScale != 1.0f) {
+			buf[o + 4] = (float)data[o + 4] * sPtScale;
+			buf[o + 5] = (float)data[o + 5] * sPtScale;
+			buf[o + 6] = (float)data[o + 6] * sPtScale;
+		} else {
+			buf[o + 4] = (float)data[o + 4];
+			buf[o + 5] = (float)data[o + 5];
+			buf[o + 6] = (float)data[o + 6];
+		}
 		buf[o + 7] = (float)data[o + 7];
 	}
-	const uint32_t amb = (uint32_t)(int64_t)ambientAbgr;
+	uint32_t amb = (uint32_t)(int64_t)ambientAbgr;
+	// XR1AMBCHK: XFAWA_AMBIENT_FORCE="r,g,b" (0-255) overrides the exe's
+	// ambient. The exe sends background_ambient_color_final = 0x131333
+	// (dark red) while the template's project ambient = #696EA1 (blue
+	// purple) - native's character lighting decomposes to a BLUE-heavy
+	// ambient, so _color_final is likely the wrong variable. This knob
+	// A/B-tests the hypothesis without touching the exe.
+	{
+		static float sAmbF[3] = { -1, -1, -1 };
+		if (sAmbF[0] < 0) {
+			const char* e = getenv("XFAWA_AMBIENT_FORCE");
+			if (e && *e) { sscanf_s(e, "%f,%f,%f", &sAmbF[0], &sAmbF[1], &sAmbF[2]); }
+			else { sAmbF[0] = 0; sAmbF[1] = 0; sAmbF[2] = 0; }
+		}
+		if (sAmbF[0] > 0 || sAmbF[1] > 0 || sAmbF[2] > 0) {
+			amb = ((uint32_t)(sAmbF[2])) << 16 | ((uint32_t)(sAmbF[1])) << 8 | (uint32_t)(sAmbF[0]);
+		}
+	}
 	static int sLightLog = 0;
 	if (sLightLog < 3) {
 		sLightLog++;
@@ -1786,7 +2036,8 @@ XRB_API void xr_bridge_set_lights(int amount, const double* data, double sx, dou
 		FILE* lf3 = fopen(lp3, "ab");
 		if (lf3) { fputs(dbg, lf3); fclose(lf3); }
 	}
-	// S37: the sun direction swaps y/z the same way.
+	// XR1LSWAP: the sun direction swaps y/z the same way as the lights
+	// and the vertices (see XR1LSWAP above).
 	XrTileSetLights(n, buf,
 		(float)sx, (float)sz, (float)sy,
 		(float)(amb & 0xFF) / 255.0f,
@@ -1795,8 +2046,13 @@ XRB_API void xr_bridge_set_lights(int amount, const double* data, double sx, dou
 		(int)(int64_t)tonemapper, (float)exposure, (float)gamma);
 }
 
-// S3: hand the pending frame's pixels to the in-process encoder.
-// dst receives RGBA, top-down (the backend's readback is BGRA bottom-up,
+// XR1FOG: the scene fog (native shader_color_fog_lights' uFog* uniforms).
+// The exe reads app.background_fog_show/color_final/distance/size/height +
+// the camera position and hands them over per frame. The tile shader mixes
+// the far geometry toward the fog color - the template's far walls are
+// FOGGED in native (dim) and unfogged in the bridge (over-bright, 43% of
+// the frame in the full-pixel diff).
+// S3: hand the pending frame// dst receives RGBA, top-down (the backend's readback is BGRA bottom-up,
 // so this is a row flip + B<->R swizzle). Returns 1 when a frame was
 // pending, 0 when the encoder should fall back to the native surface.
 XRB_API int xr_bridge_read_frame(uint8_t* dst, int w, int h)
