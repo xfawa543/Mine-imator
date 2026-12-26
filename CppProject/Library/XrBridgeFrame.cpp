@@ -362,6 +362,43 @@ namespace CppProject
 			VarType tl = DsList(global::render_list).Value(i);
 			if (tl == global::_app->timeline_camera)
 				continue;
+			// S156: the per-tl visibility-state dump (direct C++ IO - the GML
+			// file layer is dead in the C++ build). Env XR_TLDUMP_ALL=1: one
+			// line per tl per frame with every gate native's render_world_tl
+			// evaluates, so a "why does the bridge render X but native does
+			// not" question (the giant tl 141853 rendered in the bridge,
+			// absent in native's frame) is answered by data instead of theory.
+			{
+				static IntType sTlDumpOn = -1;
+				if (sTlDumpOn == -1)
+					sTlDumpOn = (environment_get_variable("XR_TLDUMP_ALL") == "1") ? IntType(1) : IntType(0);
+				if (sTlDumpOn == 1)
+				{
+					static std::ofstream sTlDump;
+					if (!sTlDump.is_open())
+					{
+						StringType dp = prefix + "_tldump.txt";
+						sTlDump.open(string(dp).ToStdString(), std::ios::app);
+					}
+					if (sTlDump.is_open())
+					{
+						sTlDump << "TL f=" << (long long)s_gmlFrame
+							<< " id=" << string(tl).ToStdString()
+							<< " type=" << string(idVar(tl, type)).ToStdString()
+							<< " vis=" << string(idArr(tl, value_inherit).Value(e_value_VISIBLE)).ToStdString()
+							<< " rendvis=" << string(idVar(tl, render_visible)).ToStdString()
+							<< " alpha=" << string(idArr(tl, value_inherit).Value(e_value_ALPHA)).ToStdString()
+							<< " lq=" << string(idVar(tl, lq_hiding)).ToStdString()
+							<< " hq=" << string(idVar(tl, hq_hiding)).ToStdString()
+							<< " placed=" << string(idVar(tl, placed)).ToStdString()
+							<< " glow=" << string(idVar(tl, glow)).ToStdString()
+							<< " onlyglow=" << string(idVar(tl, only_render_glow)).ToStdString()
+							<< " hide=" << string(idVar(tl, hide)).ToStdString()
+							<< " depth=" << string(idVar(tl, depth)).ToStdString()
+							<< "\n";
+					}
+				}
+			}
 			// S133: native render_world splits the render_list at depth 0 and
 			// draws the GROUND pass in between (Gml_Scripts_50 render_world
 			// L847-853). The bridge skipped it entirely, so the floor
