@@ -421,7 +421,7 @@ namespace CppProject
 				{
 					sMtxDumpInit = true;
 					StringType ev = environment_get_variable("XR_MATRIXDUMP_TL");
-					if (ev != "" && ev != undefined_)
+					if (ev != "")
 						sMtxDumpTl = ev;
 				}
 				if (sMtxDumpTl != "" && string(tl).ToStdString() == sMtxDumpTl.ToStdString())
