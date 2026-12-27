@@ -382,15 +382,19 @@ namespace CppProject
 					}
 					if (sTlDump.is_open())
 					{
+						// S156b: render_visible/placed are BOOLEAN_t members -
+						// GetVarRef FATALs ("expected Variant, actual: Boolean",
+						// the first S156 run died on the first tl). The typed
+						// accessor idBool(id, member) is the correct read.
 						sTlDump << "TL f=" << (long long)s_gmlFrame
 							<< " id=" << string(tl).ToStdString()
 							<< " type=" << string(idVar(tl, type)).ToStdString()
 							<< " vis=" << string(idArr(tl, value_inherit).Value(e_value_VISIBLE)).ToStdString()
-							<< " rendvis=" << string(idVar(tl, render_visible)).ToStdString()
+							<< " rendvis=" << (idBool(tl, render_visible) ? 1 : 0)
 							<< " alpha=" << string(idArr(tl, value_inherit).Value(e_value_ALPHA)).ToStdString()
 							<< " lq=" << string(idVar(tl, lq_hiding)).ToStdString()
 							<< " hq=" << string(idVar(tl, hq_hiding)).ToStdString()
-							<< " placed=" << string(idVar(tl, placed)).ToStdString()
+							<< " placed=" << (idBool(tl, placed) ? 1 : 0)
 							<< " glow=" << string(idVar(tl, glow)).ToStdString()
 							<< " onlyglow=" << string(idVar(tl, only_render_glow)).ToStdString()
 							<< " hide=" << string(idVar(tl, hide)).ToStdString()
