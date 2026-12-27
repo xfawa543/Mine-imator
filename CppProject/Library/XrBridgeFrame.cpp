@@ -30,6 +30,7 @@
 #include "Asset/VertexBuffer.hpp"
 #include <QTimer>
 #include <fstream>
+#include <iomanip>
 
 // S86b: window closed during a bridge export (X button / taskkill).
 // AppWindow::closeEvent defers to this flag; the next frame hook runs
@@ -400,6 +401,57 @@ namespace CppProject
 							<< " hide=" << string(idVar(tl, hide)).ToStdString()
 							<< " depth=" << string(idVar(tl, depth)).ToStdString()
 							<< "\n";
+					}
+				}
+			}
+			// S159: the matrix-chain dump for ONE tl (env XR_MATRIXDUMP_TL=<id>).
+			// The giant tl 141853 renders displaced (bridge: wood spans the
+			// left edge x[0,400]; native: wood at x[1000,1600], and native's
+			// pixel at the bridge's wood is the FLOOR + red light, not wood -
+			// a real geometric displacement). This dump answers "matrix wrong
+			// vs matrix applied wrong vs stale vertex buffer": matrix_render
+			// is the composed world matrix the draw consumes; the dll-side
+			// XR_BBOXDUMP_TL (xr_bridge.cpp) dumps the BAKED vertex bbox of
+			// the same draw - if they disagree, the buffer is stale (XR1VB2
+			// rebuild timing), not the matrix.
+			{
+				static StringType sMtxDumpTl;
+				static bool sMtxDumpInit = false;
+				if (!sMtxDumpInit)
+				{
+					sMtxDumpInit = true;
+					StringType ev = environment_get_variable("XR_MATRIXDUMP_TL");
+					if (ev != "" && ev != undefined_)
+						sMtxDumpTl = ev;
+				}
+				if (sMtxDumpTl != "" && string(tl).ToStdString() == sMtxDumpTl.ToStdString())
+				{
+					static std::ofstream sMtxDump;
+					if (!sMtxDump.is_open())
+					{
+						StringType dp = prefix + "_mtx.txt";
+						sMtxDump.open(string(dp).ToStdString(), std::ios::app);
+					}
+					if (sMtxDump.is_open())
+					{
+						sMtxDump << "MTX f=" << (long long)s_gmlFrame
+							<< " id=" << string(tl).ToStdString() << std::setprecision(6);
+						// matrix is a VARIANT member (the 16-array) - the
+						// idMat/GetMatRef read FATALs on it (see the camera
+						// block note); array_copy_1d is the correct read.
+						MatrixType bm = array_copy_1d(idVar(tl, matrix));
+						MatrixType lm = idMat(tl, matrix_local);
+						MatrixType pm = idMat(tl, matrix_parent);
+						MatrixType rm = idMat(tl, matrix_render);
+						sMtxDump << "\n  matrix       =";
+						for (IntType mi = IntType(0); mi < IntType(16); mi++) sMtxDump << " " << (double)bm.Real(mi);
+						sMtxDump << "\n  matrix_local =";
+						for (IntType mi = IntType(0); mi < IntType(16); mi++) sMtxDump << " " << (double)lm.Real(mi);
+						sMtxDump << "\n  matrix_parent=";
+						for (IntType mi = IntType(0); mi < IntType(16); mi++) sMtxDump << " " << (double)pm.Real(mi);
+						sMtxDump << "\n  matrix_render=";
+						for (IntType mi = IntType(0); mi < IntType(16); mi++) sMtxDump << " " << (double)rm.Real(mi);
+						sMtxDump << "\n";
 					}
 				}
 			}
