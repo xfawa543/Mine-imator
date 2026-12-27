@@ -434,8 +434,29 @@ namespace CppProject
 					}
 					if (sMtxDump.is_open())
 					{
+						// S159c: the tl-level gates the S156 dump missed. Native
+						// render_world_tl L1067: !place_tl_render && (placed ||
+						// parent_is_placed) -> SKIP. The bridge walk has NO such
+						// gate - if the giant carries placed/parent_is_placed=1
+						// (a saved mid-placement state), native skips the draw
+						// while the bridge renders it: the displaced slab.
+						// Plus the block_vbuffer emptiness table (native skips
+						// empty [d][c] buffers; a walk-time/native-time content
+						// difference would show here).
 						sMtxDump << "MTX f=" << (long long)s_gmlFrame
-							<< " id=" << string(tl).ToStdString() << std::setprecision(6);
+							<< " id=" << string(tl).ToStdString()
+							<< " placed=" << (idBool(tl, placed) ? 1 : 0)
+							<< " parentIsPlaced=" << (idBool(tl, parent_is_placed) ? 1 : 0)
+							<< " placeTlRender=" << ((global::_app->place_tl_render) ? 1 : 0)
+							<< " rendvis=" << (idBool(tl, render_visible) ? 1 : 0)
+							<< " vbEmpty=";
+						for (IntType d = IntType(0); d < IntType(3); d++)
+							for (IntType c = IntType(0); c < IntType(12); c++)
+							{
+								VarType vb = idVar(idVar(tl, temp), block_vbuffer)[d][c];
+								sMtxDump << ((vb == null_ || vbuffer_is_empty(vb)) ? 1 : 0);
+							}
+						sMtxDump << std::setprecision(6);
 						// matrix is a VARIANT member (the 16-array) - the
 						// idMat/GetMatRef read FATALs on it (see the camera
 						// block note); array_copy_1d is the correct read.
