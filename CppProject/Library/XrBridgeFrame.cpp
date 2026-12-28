@@ -637,12 +637,16 @@ namespace CppProject
 			// double-sided objects (backfaces=true, e.g. the "tim" text
 			// surface) render with NO culling (native render_set_culling(!backfaces)
 			// disables it for them too).
+			// S161: the type-based cullMode=2 overrides REMOVED - native has
+			// ONE rule for all tls: render_set_culling(!(backfaces > 0)).
+			// The old type table was the S83-era compensation for other bugs,
+			// and its cull-BACK mapping for BLOCK/SCENERY/SURFACE is the
+			// INVERSE of native's D3D cull (GL and D3D winding conventions
+			// are opposite) - it rendered the giant tl 141853's BACK face
+			// (inside-out structure) where native culls it, and culled its
+			// camera-facing faces (the user's spin experiment: the interior
+			// visible at rotation angles where a face points at the camera).
 			IntType cullMode = IntType(1);
-			if (idVar(tl, type) == e_tl_type_SURFACE || idVar(tl, type) == e_tl_type_SHAPE ||
-				idVar(tl, type) == e_tl_type_CONE || idVar(tl, type) == e_tl_type_CYLINDER ||
-				idVar(tl, type) == e_tl_type_SPHERE || idVar(tl, type) == e_tl_type_SCENERY ||
-				idVar(tl, type) == e_tl_type_BLOCK)
-				cullMode = IntType(2);
 			if (idVar(tl, backfaces) > IntType(0))
 				cullMode = IntType(0);
 			lib_xr_bridge_set_draw_cull(cullMode);
