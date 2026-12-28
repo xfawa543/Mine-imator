@@ -1440,7 +1440,11 @@ namespace CppProject
 		if (profOn)
 		{
 			s_profN += IntType(1);
-			if (mod(s_profN, IntType(60)) == IntType(0))
+			// S164: log EVERY frame (the 36-frame exports never reached the
+			// old every-60 threshold - the exe-side time breakdown was never
+			// measured; the wall is ~55s/frame vs the dll's ~0.3s and the
+			// 54.7s gap is unaccounted for).
+			if (mod(s_profN, IntType(1)) == IntType(0))
 			{
 				log({ "xrprof n=" + string(s_profN) + " text=" + string(s_profText) + " reg=" + string(s_profReg) + " draw=" + string(s_profDraw) + " end=" + string(s_profEnd) });
 				s_profText = IntType(0);
