@@ -1121,7 +1121,14 @@ namespace CppProject
 								// -(tl*2^23 + sid) never collides with
 								// -(tl*16+k) or raw tl ids.
 								lib_xr_bridge_set_tex_for(-(tl * IntType(8388608) + sid));
-								lib_xr_bridge_draw_vbuffer(vb, -IntType(1), IntType(0));
+								// S163: isShape=1 (was 0) - the bodypart vbuffers
+								// carry texture-space UVs ALREADY (the S4b note);
+								// isShape=0 re-baked the UV rect on top = the
+								// double transform into EMPTY atlas regions for
+								// every standalone-skin character (the main
+								// character's paged skin has the identity rect
+								// and masked the bug). The "其他人物模型无贴图".
+								lib_xr_bridge_draw_vbuffer(vb, -IntType(1), IntType(1));
 							}
 						}
 					}
