@@ -476,6 +476,41 @@ namespace CppProject
 					}
 				}
 			}
+			// S163b: the per-tl WALK log (XFAWA_WALKLOG=1) - the name, the type
+			// and matrix_render per tl per frame, via direct C++ IO (the GML
+			// file layer is dead). matrix_render = what native's
+			// render_world_tl passes to matrix_set - by definition THE
+			// native-consumed data. The comparison with the dll's
+			// xr_drawlog.txt (the consumed bbox/matrix) = the delivery
+			// fidelity per OBJECT NAME (the surface elevation, the joint
+			// cracks, the untextured models - all by name).
+			{
+				static int sWalkLogOn = -1;
+				if (sWalkLogOn < 0)
+					sWalkLogOn = (environment_get_variable("XFAWA_WALKLOG") == "1") ? IntType(1) : IntType(0);
+				if (sWalkLogOn == 1)
+				{
+					static std::ofstream sWalkLog;
+					if (!sWalkLog.is_open())
+					{
+						StringType dp = prefix + "_walklog.txt";
+						sWalkLog.open(string(dp).ToStdString(), std::ios::app);
+					}
+					if (sWalkLog.is_open())
+					{
+						MatrixType rm = idMat(tl, matrix_render);
+						sWalkLog << "WLOG f=" << (long long)s_gmlFrame
+							<< " id=" << string(tl).ToStdString()
+							<< " type=" << string(idVar(tl, type)).ToStdString()
+							<< " name=" << string(idVar(tl, name)).ToStdString() << " rm=[";
+						for (IntType wi = IntType(0); wi < IntType(16); wi++) {
+							sWalkLog << string(rm.Real(wi)).ToStdString();
+							if (wi < IntType(15)) sWalkLog << ",";
+						}
+						sWalkLog << "]\n";
+					}
+				}
+			}
 			// S133: native render_world splits the render_list at depth 0 and
 			// draws the GROUND pass in between (Gml_Scripts_50 render_world
 			// L847-853). The bridge skipped it entirely, so the floor
