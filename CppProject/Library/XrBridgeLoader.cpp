@@ -463,18 +463,38 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 	// red/black patchwork of issue #1). The dll's content-hash dedupe
 	// makes an unchanged re-push nearly free; the 64MB readback costs
 	// ~2-4% of an export frame.
+	// S165: that "~2-4%" assumed ONE push per frame - in fact the
+	// registration loop re-pushes on EVERY reg_shape (161/frame), and each
+	// push pays a full 64MB CopyToImage GPU readback => the reg phase was
+	// 51-54s of the ~55s frame. Gate the push on the page's content
+	// signature: TexturePage::Add is the ONLY writer of page->image (the
+	// dstBits copy), it bumps page->version and destroys+recreates the GPU
+	// texture; no Add = no content change anywhere = the re-push is a pure
+	// readback burn. The version signal was introduced at S138 ("the page
+	// pixels changed - the bridge must re-push") but never consulted. The
+	// signature includes the texture pointer (changes on every Add via
+	// deleteAndReset) so a recycled page address cannot alias.
 	static bool XrPushPageIfCurrent(TexturePage* page, uint64_t key)
 	{
 		if (!page)
 			return false;
 		Texture* tex = page->GetTexture();
+		static QHash<uint64_t, QPair<uint64_t, const void*>> sPushedSig;
+		const QPair<uint64_t, const void*> sig(page->version, (const void*)tex);
+		if (sPushedSig.value(key, qMakePair((uint64_t)0, (const void*)nullptr)) == sig)
+			return true; // unchanged content - the dll already holds these pixels
+		bool pushed = false;
 		if (tex)
 		{
 			QImage gpu = tex->CopyToImage();
 			if (!gpu.isNull())
-				return XrUploadQImage(gpu, key);
+				pushed = XrUploadQImage(gpu, key);
 		}
-		return XrUploadQImage(page->image, key); // mirror fallback
+		if (!pushed)
+			pushed = XrUploadQImage(page->image, key); // mirror fallback
+		if (pushed)
+			sPushedSig.insert(key, sig);
+		return pushed;
 	}
 
 	// ==== S4: AUTO texture - upload ALL pages + diagnostics ====
