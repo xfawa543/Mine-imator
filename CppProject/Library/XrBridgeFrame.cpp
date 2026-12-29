@@ -151,6 +151,14 @@ namespace CppProject
 		extern RealType lib_xr_bridge_set_grain_vignette(RealType grainEnabled, RealType grainStrength, RealType grainSaturation, RealType grainSize, RealType grainTime, RealType vignetteEnabled, RealType vignetteRadius, RealType vignetteSoftness, RealType vignetteStrength, RealType vignetteColor);
 		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
 		s_gmlFrame += IntType(1);
+		// S169 FIX: advance the realtime animation clock. Native does it in
+		// the export encode block (Gml_Scripts_30 L916) AFTER the frame; the
+		// bridge's xr_bridge_finish(true) returns before that line, so
+		// current_step froze at the start marker => every current_step-driven
+		// procedural animation (the figure's dance pose at scene 3) froze =>
+		// the pose diverged from native (the figure 1.38x taller on screen =
+		// the "joint crack" the user reported at the waist/chest).
+		global::current_step += round(60.0 / ObjType(obj_popup, sInt(popup_exportmovie))->framespersecond);
 		if (!s_bridgeReady)
 		{
 			VarType r = lib_xr_bridge_init(global::_app->project_video_width, global::_app->project_video_height, prefix);
