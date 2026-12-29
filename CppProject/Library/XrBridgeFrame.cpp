@@ -519,7 +519,39 @@ namespace CppProject
 					}
 				}
 			}
-			// S133: native render_world splits the render_list at depth 0 and
+			// S169b: the pose-value dump (XFAWA_POSELOG=1) - the interpolated
+	// value_inherit POS/ROT per tl per frame. Decides offline whether the
+	// figure's tl VALUES update across markers (then the frozen pose = the
+	// stale model vbuffer rebuild) or freeze (then tl_update_values is
+	// broken) - the last unverified link in the pose-freeze chain.
+	{
+		static IntType sPoseLogOn = -1;
+		if (sPoseLogOn < 0)
+			sPoseLogOn = (environment_get_variable("XFAWA_POSELOG") == "1") ? IntType(1) : IntType(0);
+		if (sPoseLogOn == 1)
+		{
+			static std::ofstream sPoseLog;
+			if (!sPoseLog.is_open())
+			{
+				StringType pp = prefix + "_poselog.txt";
+				sPoseLog.open(string(pp).ToStdString(), std::ios::app);
+			}
+			if (sPoseLog.is_open())
+			{
+				sPoseLog << "POSE f=" << (long long)s_gmlFrame
+					<< " id=" << string(tl).ToStdString()
+					<< " type=" << string(idVar(tl, type)).ToStdString()
+					<< " pos=(" << string(idArr(tl, value_inherit).Value(e_value_POS_X)).ToStdString()
+					<< "," << string(idArr(tl, value_inherit).Value(e_value_POS_Y)).ToStdString()
+					<< "," << string(idArr(tl, value_inherit).Value(e_value_POS_Z)).ToStdString()
+					<< ") rot=(" << string(idArr(tl, value_inherit).Value(e_value_ROT_X)).ToStdString()
+					<< "," << string(idArr(tl, value_inherit).Value(e_value_ROT_Y)).ToStdString()
+					<< "," << string(idArr(tl, value_inherit).Value(e_value_ROT_Z)).ToStdString()
+					<< ")\n";
+			}
+		}
+	}
+	// S133: native render_world splits the render_list at depth 0 and
 			// draws the GROUND pass in between (Gml_Scripts_50 render_world
 			// L847-853). The bridge skipped it entirely, so the floor
 			// rendered as the black clear color wherever no mesh covered it
