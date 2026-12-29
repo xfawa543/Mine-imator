@@ -543,6 +543,8 @@ namespace CppProject
 		BoolType updatevalues;
 		ArrType cameraarr;
 		updatevalues = (sVar(timeline_marker_previous) != sVar(timeline_marker));
+		// S169c: the animate-pass trace - whether tl_update_values will run.
+		log({ "ANIMUA mk=" + string(sVar(timeline_marker)) + " prev=" + string(sVar(timeline_marker_previous)) + " upd=" + string(updatevalues) });
 		bgobject = null_;
 		cameraarr = ArrType();
 		sInt(background_light_amount) = IntType(1);

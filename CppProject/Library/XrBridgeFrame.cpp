@@ -159,6 +159,13 @@ namespace CppProject
 		// the pose diverged from native (the figure 1.38x taller on screen =
 		// the "joint crack" the user reported at the waist/chest).
 		global::current_step += round(60.0 / ObjType(obj_popup, sInt(popup_exportmovie))->framespersecond);
+		// S169c: the animation-clock dump - the FULL-precision marker, both
+		// clocks, and the fps the S169 advance reads. One line per frame.
+		log({ "ANIM f=" + string(s_gmlFrame)
+			+ " mk=" + string(global::_app->timeline_marker)
+			+ " cstep=" + string(global::current_step)
+			+ " bgt=" + string(global::_app->background_time)
+			+ " fps=" + string(ObjType(obj_popup, sInt(popup_exportmovie))->framespersecond) });
 		if (!s_bridgeReady)
 		{
 			VarType r = lib_xr_bridge_init(global::_app->project_video_width, global::_app->project_video_height, prefix);
@@ -967,6 +974,23 @@ namespace CppProject
 								// scan collided with unrelated instance ids (the
 								// missing Yo right hand / paper sword / lights).
 								MatrixType rm = matrix_multiply(sm, m);
+								// S169c: the per-shape pose dump (the first 3 shapes
+								// of the first 2 frames) - the ACTUAL shape-matrix
+								// data the vbuffer draw consumes, to compare with
+								// the frozen v0s (the stale-vb hypothesis).
+								if (s_gmlFrame <= IntType(2))
+								{
+									static IntType sSmDump = 0;
+									if (sSmDump < IntType(12))
+									{
+										sSmDump++;
+										log({ "SM f=" + string(s_gmlFrame) + " tl=" + string(tl) + " sid=" + string(sid)
+											+ " sm=[" + string(sm.Real(IntType(0))) + "," + string(sm.Real(IntType(1))) + "," + string(sm.Real(IntType(2))) + ","
+											+ string(sm.Real(IntType(4))) + "," + string(sm.Real(IntType(5))) + "," + string(sm.Real(IntType(6))) + ","
+											+ string(sm.Real(IntType(8))) + "," + string(sm.Real(IntType(9))) + "," + string(sm.Real(IntType(10))) + ","
+											+ string(sm.Real(IntType(12))) + "," + string(sm.Real(IntType(13))) + "," + string(sm.Real(IntType(14))) + "]" });
+									}
+								}
 								ArrType sflags = xr_bridge_shape_flags_at(tl, sid, si);
 								if ((s_gmlFrame >= IntType(170) && s_gmlFrame <= IntType(210)) || (s_gmlFrame >= IntType(590) && s_gmlFrame <= IntType(610)))
 								{

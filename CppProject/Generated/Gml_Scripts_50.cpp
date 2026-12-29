@@ -651,6 +651,8 @@ namespace CppProject
 	
 	RealType render_update_tl_resource(ScopeAny self)
 	{
+		// S169c: the resource-update trace - the model rebuild trigger.
+		log({ "RUTR id=" + string(self->id) + " type=" + string(sVar(type)) });
 		VarType diffuseres, materialres, normalres;
 		diffuseres = null_;
 		materialres = null_;

@@ -760,6 +760,9 @@ namespace CppProject
 	
 	void tl_update_values(ScopeAny self)
 	{
+		// S169c: the value-update trace - only the tls with keyframes.
+		if (ds_exists(sInt(keyframe_list), ds_type_list) && ds_list_size(sInt(keyframe_list)) > IntType(0))
+			log({ "TLUV id=" + string(self->id) + " mk=" + string(sVar(timeline_marker)) + " kfn=" + string(ds_list_size(sInt(keyframe_list))) });
 		sInt(keyframe_prev) = sInt(keyframe_current);
 		sInt(keyframe_current) = null_;
 		sInt(keyframe_next) = null_;
