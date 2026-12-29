@@ -325,6 +325,7 @@ namespace CppProject
 							<< " arrlen=" << alen
 							<< (skipped ? " SKIP" : " DRAW")
 							<< " tex=" << (skipped ? -1 : (long long)(sArr(model_part_shape_tex).Value(s).ToReal()))
+							<< "\n";
 						// S171: the native shape's OWN matrix (the pose/placement the
 						// exe's xr_bridge_shape_matrix_at must reproduce) - the
 						// ground truth for the figure-size anisotropy hunt.
@@ -340,7 +341,6 @@ namespace CppProject
 							}
 							rf << "]\n";
 						}
-							<< "\n";
 						rf.flush();
 					}
 				}
