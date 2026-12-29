@@ -469,6 +469,15 @@ namespace CppProject
 		global::cam_far = global::_app->project_render_distance;
 		global::cam_far_prev = global::cam_far;
 		background_sky_update();
+		// S168c: the per-frame camera dump - the native flow's ACTUAL camera
+		// (cam_from/cam_to/cam_fov as render_set_projection consumes them) vs
+		// the bridge's diagcam line. The scene-3 figure renders ~1.25x taller
+		// in the bridge; this line decides camera-side vs projection-side
+		// offline, per marker, for both engines.
+		log({ "CAMLOG mk=" + string(global::_app->timeline_marker)
+			+ " from=(" + string(global::cam_from.Real(X_)) + "," + string(global::cam_from.Real(Y_)) + "," + string(global::cam_from.Real(Z_)) + ")"
+			+ " to=(" + string(global::cam_to.Real(X_)) + "," + string(global::cam_to.Real(Y_)) + "," + string(global::cam_to.Real(Z_)) + ")"
+			+ " fov=" + string(global::cam_fov) });
 	}
 	
 	void render_update_cascades(VecType dir)
