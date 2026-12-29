@@ -1172,6 +1172,28 @@ namespace CppProject
 
 				case e_tl_type_BLOCK:
 				{
+					// S168: the same diagnostic for the BLOCK tls (141844 /
+					// 147167 never drew either - the other missing room pieces).
+					static IntType sBlkLogOn = -1;
+					if (sBlkLogOn < 0)
+						sBlkLogOn = (environment_get_variable("XFAWA_SCENLOG") == "1") ? IntType(1) : IntType(0);
+					if (sBlkLogOn == 1)
+					{
+						static std::ofstream sBlkLog;
+						static bool sBlkOpen = false;
+						if (!sBlkOpen)
+						{
+							StringType sp3 = environment_get_variable("XR_BRIDGE");
+							if (sp3 != "")
+							{
+								sBlkLog.open(string(sp3).ToStdString() + "_scenlog.txt", std::ios::app);
+								sBlkOpen = sBlkLog.is_open();
+							}
+						}
+						if (sBlkOpen)
+							sBlkLog << "BLK f=" << (long long)s_gmlFrame << " tl=" << string(tl).ToStdString()
+								<< " temp=" << ((idVar(tl, temp) == null_) ? "NULL" : "OK") << "\n", sBlkLog.flush();
+					}
 					if (idVar(tl, temp) == null_)
 						break;
 					VarType res = idVar(tl, render_res_diffuse);
@@ -1212,6 +1234,47 @@ namespace CppProject
 
 				case e_tl_type_SCENERY:
 				{
+					// S168: the scenery-skip diagnostic - WHICH guard eats the
+					// room (tl 141910 NEVER drew: the pure-black background +
+					// the exposed legs the user reported as the "waist crack";
+					// native renders the room as the dark foreground
+					// occluder). XFAWA_SCENLOG=1, direct IO (the S92b pattern).
+					static IntType sScenLogOn = -1;
+					if (sScenLogOn < 0)
+						sScenLogOn = (environment_get_variable("XFAWA_SCENLOG") == "1") ? IntType(1) : IntType(0);
+					if (sScenLogOn == 1)
+					{
+						static std::ofstream sScenLog;
+						static bool sScenOpen = false;
+						if (!sScenOpen)
+						{
+							StringType sp2 = environment_get_variable("XR_BRIDGE");
+							if (sp2 != "")
+							{
+								sScenLog.open(string(sp2).ToStdString() + "_scenlog.txt", std::ios::app);
+								sScenOpen = sScenLog.is_open();
+							}
+						}
+						if (sScenOpen)
+						{
+							sScenLog << "SCEN f=" << (long long)s_gmlFrame << " tl=" << string(tl).ToStdString();
+							if (idVar(tl, temp) == null_)
+								sScenLog << " temp=NULL";
+							else
+							{
+								VarType scenD = idVar(idVar(tl, temp), scenery);
+								sScenLog << " scen=" << string(scenD).ToStdString();
+								if (!(scenD > IntType(0)))
+									sScenLog << " NOT>0";
+								else if (!res_is_ready(scenD))
+									sScenLog << " NOT_READY";
+								else
+									sScenLog << " PASSED_GUARDS";
+							}
+							sScenLog << "\n";
+							sScenLog.flush();
+						}
+					}
 					if (idVar(tl, temp) == null_)
 						break;
 					// S131: native render_world_tl guards the scenery call with
