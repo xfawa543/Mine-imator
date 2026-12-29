@@ -1620,7 +1620,19 @@ namespace CppProject
 				return IntType(1);
 			}
 		}
-		return IntType(0);
+		// S170: the bridge owns the export pacing. The dll's encoder
+		// throttles the renders (~1 per 24 draw-event calls) but MI's
+		// exportmovie_frame++ (Gml_Scripts_30 L915) ran on EVERY call, so
+		// timeline_marker = start + frame/fps leapt ~24 sub-steps per
+		// RENDERED frame: the dance teleported between poses (the figure
+		// 1.38x taller on screen = the "joint crack" the user reported),
+		// the animated texture frames skipped, the effects strobed.
+		// Returning 1 here skips MI's frame++ (the export_update returns
+		// at L913 before it) and the bridge sets the counter itself to
+		// its own render count, making the marker advance EXACTLY 1/fps
+		// per rendered frame - the same pacing the native encoder had.
+		global::_app->exportmovie_frame = (RealType)(s_gmlFrame - 1);
+		return IntType(1);
 	}
 
 	// S52c: O(1) shape matrix lookup (GML xr_bridge_shape_matrix_at).
