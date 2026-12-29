@@ -208,7 +208,18 @@ namespace CppProject
 			// tl.matrix is a VARIANT member (holding the 16-array) - idMat
 			// (GetMatRef) would FATAL "expected Matrix, actual: Variant".
 			// Pattern from the generated tl_update_matrix (Scripts68 L66).
-			MatrixType cm = array_copy_1d(idVar(cam, matrix));
+			// S168 FIX: the camera must be the WORLD matrix (matrix_render)
+			// - native render_camera feeds matrix_set with the camera tl's
+			// matrix_render. `matrix` is the LOCAL matrix relative to the
+			// parent folder (the "camera" tl 145184 wraps the shot cams):
+			// scene 3's animated shots read the local frame => the camera
+			// landed ~2x too close (the figure 1.7x too big on screen, the
+			// legs inside the frame = the "waist crack" the user reported),
+			// while scene 1's folder sits at identity so matrix ==
+			// matrix_render and the bug hid. matrix_render is a MATRIX
+			// member (idMat-safe); `matrix` is a VARIANT 16-array
+			// (array_copy_1d required - the S159 note).
+			MatrixType cm = idMat(cam, matrix_render);
 			if (camv.Value(e_value_CAM_SHAKE) > 0)
 			{
 				// Keep native's Simplex inputs and shakemat * camera-matrix order.
