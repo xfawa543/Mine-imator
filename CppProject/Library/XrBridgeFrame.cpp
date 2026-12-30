@@ -1830,24 +1830,23 @@ namespace CppProject
 										rspr = it->second;
 									else
 									{
-										RealType tw = texture_get_width(rspr);
-										RealType th = texture_get_height(rspr);
-										if (tw > IntType(0) && th > IntType(0))
+										// The texture size is unknown in the C++ scope
+										// (texture_get_width is not a generated fn);
+										// the model textures are square powers of two
+										// <= 256, so a 256x256 surface covers them.
+										VarType surf = surface_create(IntType(256), IntType(256));
+										surface_set_target(surf);
+										draw_clear_alpha(c_black, 0.0);
+										draw_texture({ rspr, IntType(0), IntType(0) });
+										surface_reset_target();
+										StringType tmpf = environment_get_variable("XR_BRIDGE") + "\\_mtex_" + string(rspr) + ".png";
+										surface_save((IntType)surf, tmpf);
+										surface_free(surf);
+										VarType spr = sprite_add(tmpf, IntType(0), false, false, IntType(0), IntType(0));
+										if (spr > IntType(0))
 										{
-											VarType surf = surface_create(tw, th);
-											surface_set_target(surf);
-											draw_clear_alpha(c_black, 0.0);
-											draw_texture({ rspr, IntType(0), IntType(0) });
-											surface_reset_target();
-											StringType tmpf = environment_get_variable("XR_BRIDGE") + "\\_mtex_" + string(rspr) + ".png";
-											surface_save(tmpf, surf);
-											surface_free(surf);
-											VarType spr = sprite_add(tmpf, IntType(0), false, false, IntType(0), IntType(0));
-											if (spr > IntType(0))
-											{
-												sTexSpriteCache[(IntType)rspr] = (IntType)spr;
-												rspr = spr;
-											}
+											sTexSpriteCache[(IntType)rspr] = (IntType)spr;
+											rspr = spr;
 										}
 									}
 								}
