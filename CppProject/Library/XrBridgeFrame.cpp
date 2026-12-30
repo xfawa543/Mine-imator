@@ -1855,7 +1855,12 @@ namespace CppProject
 										}
 									}
 								}
-								lib_xr_bridge_reg_texture(-(rtl * IntType(8388608) + shapeH), rspr);
+								// S172d: reg_SHAPE, not reg_texture. The dll = GL: it
+								// can never resolve a D3D SRV id (the reg_texture
+								// path = id-only, no pixels = the permanent bail);
+								// reg_shape uploads the sprite's PIXELS (the proven
+								// S56/S163 path) and registers with the uvRect.
+								lib_xr_bridge_reg_shape(-(rtl * IntType(8388608) + shapeH), rspr);
 							}
 							// S4c DIAG: per-shape vbuffer state (DLL-side, frame 900).
 							RealType dvb = -IntType(1);
