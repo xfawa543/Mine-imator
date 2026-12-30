@@ -30,6 +30,7 @@
 #include "Asset/VertexBuffer.hpp"
 #include "Render/Texture.hpp"
 #include <QTimer>
+#include <QImage>
 #include <fstream>
 #include <iomanip>
 #include <map>
@@ -1835,11 +1836,43 @@ namespace CppProject
 										rspr = it->second;
 									else
 									{
-										// The texture size is unknown in the C++ scope
-										// (texture_get_width is not a generated fn);
-										// the model textures are square powers of two
-										// <= 256, so a 256x256 surface covers them.
-										VarType surf = surface_create(IntType(256), IntType(256));
+										// S172e: the sheet-size auto-detection. The model
+										// skin sheets vary (64-1024+); a fixed surface
+										// crops/mis-scales them (the vbs' UVs = the
+										// ATLAS REGIONS of the TRUE sheet). Detect:
+										// draw 1:1 on a transparent 2048 canvas, save,
+										// scan the alpha>0 bounds = the footprint, then
+										// bake a footprint-sized sprite.
+										VarType big = surface_create(IntType(2048), IntType(2048));
+										surface_set_target(big);
+										draw_clear_alpha(c_black, 0.0);
+										draw_texture({ rspr, IntType(0), IntType(0) });
+										surface_reset_target();
+										StringType bigf = environment_get_variable("XR_BRIDGE") + "\\_mtexbig_" + string(rspr) + ".png";
+										surface_save((IntType)big, bigf);
+										surface_free(big);
+										QImage bigimg(bigf);
+										RealType sw = 0, sh = 0;
+										if (!bigimg.isNull())
+										{
+											int mx = 0, my = 0;
+											for (int yy = 0; yy < bigimg.height(); yy++)
+											{
+												const QRgb* row = (const QRgb*)bigimg.constScanLine(yy);
+												for (int xx = 0; xx < bigimg.width(); xx++)
+												{
+													if (qAlpha(row[xx]) > 0)
+													{
+														if (xx > mx) mx = xx;
+														if (yy > my) my = yy;
+													}
+												}
+											}
+											sw = (RealType)(mx + 1);
+											sh = (RealType)(my + 1);
+										}
+										if (sw < RealType(1) || sh < RealType(1)) { sw = RealType(256); sh = RealType(256); }
+										VarType surf = surface_create((IntType)sw, (IntType)sh);
 										surface_set_target(surf);
 										draw_clear_alpha(c_black, 0.0);
 										draw_texture({ rspr, IntType(0), IntType(0) });
