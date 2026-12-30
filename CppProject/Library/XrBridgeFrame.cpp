@@ -28,9 +28,11 @@
 #include "AppHandler.hpp"
 #include "AppWindow.hpp"
 #include "Asset/VertexBuffer.hpp"
+#include "Render/Texture.hpp"
 #include <QTimer>
 #include <fstream>
 #include <iomanip>
+#include <map>
 
 // S86b: window closed during a bridge export (X button / taskkill).
 // AppWindow::closeEvent defers to this flag; the next frame hook runs
@@ -1809,7 +1811,48 @@ namespace CppProject
 								}
 							}
 							if (rspr > IntType(0))
+							{
+								// S172b: the model-texture SRV-miss fallback. The
+								// model textures = texture_create results (the GM
+								// runtime SRV id space) - NOT the MI Texture
+								// instances in d3dIdSRVMap => the dll's reg_texture
+								// bails ("SRV not in d3dIdSRVMap", 42 shapes at
+								// mk1494) => the dll draws the GRAY fallback = the
+								// "untextured figure" the user saw. Fix: rasterize
+								// the texture via a temp surface, bake a sprite
+								// (cached per texture id - once per session),
+								// register THAT.
+								if (!Texture::d3dIdSRVMap.contains((IntType)rspr))
+								{
+									static std::map<IntType, IntType> sTexSpriteCache;
+									auto it = sTexSpriteCache.find((IntType)rspr);
+									if (it != sTexSpriteCache.end())
+										rspr = it->second;
+									else
+									{
+										RealType tw = texture_get_width(rspr);
+										RealType th = texture_get_height(rspr);
+										if (tw > IntType(0) && th > IntType(0))
+										{
+											VarType surf = surface_create(tw, th);
+											surface_set_target(surf);
+											draw_clear_alpha(c_black, 0.0);
+											draw_texture({ rspr, IntType(0), IntType(0) });
+											surface_reset_target();
+											StringType tmpf = environment_get_variable("XR_BRIDGE") + "\\_mtex_" + string(rspr) + ".png";
+											surface_save(tmpf, surf);
+											surface_free(surf);
+											VarType spr = sprite_add(tmpf, IntType(0), false, false, IntType(0), IntType(0));
+											if (spr > IntType(0))
+											{
+												sTexSpriteCache[(IntType)rspr] = (IntType)spr;
+												rspr = spr;
+											}
+										}
+									}
+								}
 								lib_xr_bridge_reg_texture(-(rtl * IntType(8388608) + shapeH), rspr);
+							}
 							// S4c DIAG: per-shape vbuffer state (DLL-side, frame 900).
 							RealType dvb = -IntType(1);
 							RealType dst = IntType(0);
