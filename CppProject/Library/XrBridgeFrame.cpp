@@ -1822,7 +1822,12 @@ namespace CppProject
 								// the texture via a temp surface, bake a sprite
 								// (cached per texture id - once per session),
 								// register THAT.
-								if (!Texture::d3dIdSRVMap.contains((IntType)rspr))
+								// S172c: the rasterize is UNCONDITIONAL for this
+								// array - the dll is GL and CANNOT bind a D3D SRV
+								// (its reg_texture bails on every raw texture id);
+								// the exe's d3dIdSRVMap contains-check was the wrong
+								// detector (a different map from the dll's bail).
+								if (true)
 								{
 									static std::map<IntType, IntType> sTexSpriteCache;
 									auto it = sTexSpriteCache.find((IntType)rspr);
