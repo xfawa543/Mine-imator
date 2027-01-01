@@ -154,6 +154,20 @@ namespace CppProject
 		extern RealType lib_xr_bridge_set_grain_vignette(RealType grainEnabled, RealType grainStrength, RealType grainSaturation, RealType grainSize, RealType grainTime, RealType vignetteEnabled, RealType vignetteRadius, RealType vignetteSoftness, RealType vignetteStrength, RealType vignetteColor);
 		extern RealType lib_xr_bridge_set_draw_cull(RealType cull);
 		s_gmlFrame += IntType(1);
+		// S179: THE PACING AUTHORITY. The draw event fires ~24x per
+		// rendered frame (the dll's encoder throttles), so MI's
+		// exportmovie_frame counter runs ~24x ahead of the actual renders
+		// and timeline_marker leaps ~24 sub-steps per rendered frame: the
+		// dance teleported between poses (the "joint crack"), the values
+		// skipped their keyframes, the textures strobed. The bridge is the
+		// render owner - the marker = start + rendered/fps, EXACTLY.
+		{
+			RealType fps = 30.0;
+			RealType pf = (RealType)ObjType(obj_popup, sInt(popup_exportmovie))->framespersecond;
+			if (pf > RealType(0)) fps = pf;
+			global::_app->timeline_marker = global::_app->exportmovie_marker_start
+				+ (RealType)(s_gmlFrame - IntType(1)) / fps;
+		}
 		// S169 FIX: advance the realtime animation clock. Native does it in
 		// the export encode block (Gml_Scripts_30 L916) AFTER the frame; the
 		// bridge's xr_bridge_finish(true) returns before that line, so
@@ -168,6 +182,7 @@ namespace CppProject
 			+ " mk=" + string(global::_app->timeline_marker)
 			+ " cstep=" + string(global::current_step)
 			+ " bgt=" + string(global::_app->background_time)
+			+ " emf=" + string(global::_app->exportmovie_frame)
 			+ " fps=" + string(ObjType(obj_popup, sInt(popup_exportmovie))->framespersecond) });
 		if (!s_bridgeReady)
 		{
@@ -1623,19 +1638,16 @@ namespace CppProject
 				return IntType(1);
 			}
 		}
-		// S170: the bridge owns the export pacing. The dll's encoder
-		// throttles the renders (~1 per 24 draw-event calls) but MI's
-		// exportmovie_frame++ (Gml_Scripts_30 L915) ran on EVERY call, so
-		// timeline_marker = start + frame/fps leapt ~24 sub-steps per
-		// RENDERED frame: the dance teleported between poses (the figure
-		// 1.38x taller on screen = the "joint crack" the user reported),
-		// the animated texture frames skipped, the effects strobed.
-		// Returning 1 here skips MI's frame++ (the export_update returns
-		// at L913 before it) and the bridge sets the counter itself to
-		// its own render count, making the marker advance EXACTLY 1/fps
-		// per rendered frame - the same pacing the native encoder had.
+		// S178: the pacing fix done RIGHT. The S170's return 1 broke MI's
+		// export flow: export_update returned before exportmovie_frame++
+		// (L915), the marker froze at the start marker, updatevalues went
+		// false every frame (ANIMUA upd=0), and the SAME frame was
+		// re-rendered - everything static. Now: return 0 (the flow
+		// continues, MI's frame++ runs ONCE per rendered frame) and the
+		// bridge sets the counter to its own render count, keeping the
+		// marker exactly 1/fps per rendered frame.
 		global::_app->exportmovie_frame = (RealType)(s_gmlFrame - 1);
-		return IntType(1);
+		return IntType(0);
 	}
 
 	// S52c: O(1) shape matrix lookup (GML xr_bridge_shape_matrix_at).
