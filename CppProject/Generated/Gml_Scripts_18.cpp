@@ -601,10 +601,17 @@ namespace CppProject
 				particle_spawner_update(ScopeAny(self), self->id);
 			if (self->type == e_tl_type_BACKGROUND && self->value_inherit.Value(e_value_VISIBLE) && !(self->hide > 0))
 				bgobject = self->id;
+			// S174: tl_update_matrix moved BACK INSIDE the per-tl loop. The
+			// CppGen transposed it out of the withAll (the GML original =
+			// per-tl inside the loop); outside the loop `self` = the app, so
+			// only the app's own matrix updated and EVERY other tl's
+			// matrix_render froze at the project-load state = the
+			// displaced/vanished objects the user reported (everything
+			// except the characters - whose pose flows through the
+			// IK/model path and the camera - which is read directly).
+			if (updatevalues)
+				tl_update_matrix(self);
 		}
-		
-		if (updatevalues)
-			tl_update_matrix(self);
 		for (IntType i = IntType(0); i < array_length(VarType::CreateRef(sArr(project_path_tl_array))); i++)
 		{
 			withOne (obj_timeline, sArr(project_path_tl_array).Value(i), global::_app->id)
