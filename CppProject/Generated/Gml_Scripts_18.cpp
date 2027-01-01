@@ -601,16 +601,6 @@ namespace CppProject
 				particle_spawner_update(ScopeAny(self), self->id);
 			if (self->type == e_tl_type_BACKGROUND && self->value_inherit.Value(e_value_VISIBLE) && !(self->hide > 0))
 				bgobject = self->id;
-			// S174: tl_update_matrix moved BACK INSIDE the per-tl loop. The
-			// CppGen transposed it out of the withAll (the GML original =
-			// per-tl inside the loop); outside the loop `self` = the app, so
-			// only the app's own matrix updated and EVERY other tl's
-			// matrix_render froze at the project-load state = the
-			// displaced/vanished objects the user reported (everything
-			// except the characters - whose pose flows through the
-			// IK/model path and the camera - which is read directly).
-			if (updatevalues)
-				tl_update_matrix(self);
 		}
 		for (IntType i = IntType(0); i < array_length(VarType::CreateRef(sArr(project_path_tl_array))); i++)
 		{
@@ -622,16 +612,19 @@ namespace CppProject
 					self->path_update = false;
 				}
 			}
-			
+
 		}
 		for (IntType i = IntType(0); i < array_length(VarType::CreateRef(sArr(project_use_path_tl_array))); i++)
 			ObjType(obj_timeline, sArr(project_use_path_tl_array)[i])->update_matrix = true;
-		if (array_length(VarType::CreateRef(sArr(project_use_path_tl_array))) > IntType(0))
-		{
-			withOne (app, global::_app->id, global::_app->id)
-				tl_update_matrix(ScopeAny(self), true);
-
-		}
+		// S175: the recursive matrix update = UNCONDITIONAL (was gated on
+		// the path-tl array being non-empty). tl_update_matrix(root, true)
+		// cascades parent-first through the whole tree in the correct
+		// order, so the camera-folder's children (the 2 surfaces the user
+		// reported displaced) get their parent's FRESH matrix. The S174
+		// per-tl update ran in the wrong order (the children before their
+		// parents were refreshed).
+		withOne (app, global::_app->id, global::_app->id)
+			tl_update_matrix(ScopeAny(self), true);
 		// S173: the light gathering moved AFTER the recursive matrix update.
 		// It used to run inside the per-tl loop BEFORE tl_update_matrix, so
 		// every light's world_pos was one update stale - at camera moves and
