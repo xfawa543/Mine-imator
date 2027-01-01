@@ -601,20 +601,6 @@ namespace CppProject
 				particle_spawner_update(ScopeAny(self), self->id);
 			if (self->type == e_tl_type_BACKGROUND && self->value_inherit.Value(e_value_VISIBLE) && !(self->hide > 0))
 				bgobject = self->id;
-			if ((self->type == e_tl_type_POINT_LIGHT || self->type == e_tl_type_SPOT_LIGHT) && self->value_inherit.Value(e_value_VISIBLE))
-			{
-				if ((self->hide > 0 && !global::render_hidden) || (!global::_app->view_render && self->lq_hiding > 0))
-					continue;
-				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(0)] = self->world_pos.Value(X_);
-				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(1)] = self->world_pos.Value(Y_);
-				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(2)] = self->world_pos.Value(Z_);
-				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(3)] = self->value.Value(e_value_LIGHT_RANGE);
-				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(4)] = ((RealType)color_get_red((IntType)(self->value.Value(e_value_LIGHT_COLOR))) / 255.0) * self->value.Value(e_value_LIGHT_STRENGTH);
-				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(5)] = ((RealType)color_get_green((IntType)(self->value.Value(e_value_LIGHT_COLOR))) / 255.0) * self->value.Value(e_value_LIGHT_STRENGTH);
-				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(6)] = ((RealType)color_get_blue((IntType)(self->value.Value(e_value_LIGHT_COLOR))) / 255.0) * self->value.Value(e_value_LIGHT_STRENGTH);
-				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(7)] = IntType(1);
-				global::_app->background_light_amount++;
-			}
 		}
 		
 		if (updatevalues)
@@ -637,7 +623,30 @@ namespace CppProject
 		{
 			withOne (app, global::_app->id, global::_app->id)
 				tl_update_matrix(ScopeAny(self), true);
-			
+
+		}
+		// S173: the light gathering moved AFTER the recursive matrix update.
+		// It used to run inside the per-tl loop BEFORE tl_update_matrix, so
+		// every light's world_pos was one update stale - at camera moves and
+		// cuts the camera-child lights lagged a frame (the mislit frames =
+		// the "untextured"/gray look the user reported; the lights live in
+		// the camera folder and teleport with it on cuts).
+		withAll (obj_timeline, global::_app->id)
+		{
+			if ((self->type == e_tl_type_POINT_LIGHT || self->type == e_tl_type_SPOT_LIGHT) && self->value_inherit.Value(e_value_VISIBLE))
+			{
+				if ((self->hide > 0 && !global::render_hidden) || (!global::_app->view_render && self->lq_hiding > 0))
+					continue;
+				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(0)] = self->world_pos.Value(X_);
+				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(1)] = self->world_pos.Value(Y_);
+				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(2)] = self->world_pos.Value(Z_);
+				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(3)] = self->value.Value(e_value_LIGHT_RANGE);
+				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(4)] = ((RealType)color_get_red((IntType)(self->value.Value(e_value_LIGHT_COLOR))) / 255.0) * self->value.Value(e_value_LIGHT_STRENGTH);
+				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(5)] = ((RealType)color_get_green((IntType)(self->value.Value(e_value_LIGHT_COLOR))) / 255.0) * self->value.Value(e_value_LIGHT_STRENGTH);
+				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(6)] = ((RealType)color_get_blue((IntType)(self->value.Value(e_value_LIGHT_COLOR))) / 255.0) * self->value.Value(e_value_LIGHT_STRENGTH);
+				global::_app->background_light_data[global::_app->background_light_amount * IntType(8) + IntType(7)] = IntType(1);
+				global::_app->background_light_amount++;
+			}
 		}
 		sVar(project_ik_part_array) = null_;
 		sInt(timeline_camera) = null_;
