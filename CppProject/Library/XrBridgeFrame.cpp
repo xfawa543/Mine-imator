@@ -28,6 +28,7 @@
 #include "AppHandler.hpp"
 #include "AppWindow.hpp"
 #include "Asset/VertexBuffer.hpp"
+#include "Asset/Sprite.hpp"
 #include "Render/Texture.hpp"
 #include <QTimer>
 #include <QImage>
@@ -1840,22 +1841,23 @@ namespace CppProject
 								// (its reg_texture bails on every raw texture id);
 								// the exe's d3dIdSRVMap contains-check was the wrong
 								// detector (a different map from the dll's bail).
-								if (rspr > IntType(0))
-								{
-									// S183b: register the RAW model texture through the loader's D3D staging
-									// readback (lib_xr_bridge_reg_texture). The S183 surface bake drew the raw
-									// id through draw_texture -> render_set_texture, whose sprite/asset
-									// resolution missed for these texture_create ids and INHERITED the
-									// previously-bound stage-0 texture (the guitar item's, from
-									// render_update_item) - every bake came out as the guitar image
-									// (bake150484 ~= bake21651, grid diff 1.6; the true 64x64 skin diff 53.8).
-									// The staging readback copies the texture OBJECT's true pixels (the
-									// converted 64-layout skin, static since res_load) - no draw state, no
-									// aliasing - and registers identity rect, so the 64-layout vbuffer UVs
-									// stay verbatim. (The S172c note "reg_texture bails on every raw texture
-									// id" predates the D3D staging readback that reg_texture now carries.)
-									lib_xr_bridge_reg_texture(-(rtl * IntType(8388608) + shapeH), rspr);
-								}
+									// S183c: three-way dispatch by what the id ACTUALLY is. The mptex ids
+									// are PAGED SPRITE ids (texreg3: "ID spr FOUND size=64x64 imgNull=1
+									// pageLoc=1") - reg_texture's d3dIdSRVMap lookup misses them (S183b =
+									// the white model). Page-relative vbuffer UVs need the PAGE bound with
+									// an IDENTITY rect (S163: the working paged-skin config); standalone
+									// sprites keep the proven reg_shape path; raw texture_create ids keep
+									// the D3D staging readback.
+									extern RealType lib_xr_bridge_reg_shape_pageid(RealType shapeId, RealType spriteId);
+									Sprite* spr183 = FindSprite((IntType)rspr);
+									bool paged183 = (spr183 && !spr183->frames.isEmpty() && spr183->frames[0]->image.isNull() && spr183->frames[0]->pageLoc != nullptr);
+									bool standalone183 = (spr183 && !spr183->frames.isEmpty() && !spr183->frames[0]->image.isNull());
+									if (paged183)
+										lib_xr_bridge_reg_shape_pageid(-(rtl * IntType(8388608) + shapeH), rspr);
+									else if (standalone183)
+										lib_xr_bridge_reg_shape(-(rtl * IntType(8388608) + shapeH), rspr);
+									else
+										lib_xr_bridge_reg_texture(-(rtl * IntType(8388608) + shapeH), rspr);
 							}
 							// S4c DIAG: per-shape vbuffer state (DLL-side, frame 900).
 							RealType dvb = -IntType(1);
@@ -2010,6 +2012,7 @@ namespace CppProject
 		}
 	}
 }
+
 
 
 

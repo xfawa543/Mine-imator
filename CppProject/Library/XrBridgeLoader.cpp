@@ -1076,6 +1076,49 @@ typedef void (*XrSetItemScaleFn)(double, double, double);
 		return 1;
 	}
 
+	// S183c: register a shape texture for PAGE-RELATIVE vbuffer UVs. The
+	// BODYPART vbuffer UVs are page-absolute for paged skins (the dll's S4b
+	// note: "page-relative for paged skins"; S163: "the main character's
+	// paged skin has the identity rect" = the WORKING configuration). The
+	// reg_shape paged path registers rect = the sprite's page slot rect,
+	// which DOUBLE-transforms page-absolute UVs into the slot (the S130-era
+	// "double transform into empty atlas regions" = the whole-image/white
+	// look). This variant binds the PAGE with an IDENTITY rect. Standalone
+	// sprites (own image) fall through to the proven standalone path.
+	RealType lib_xr_bridge_reg_shape_pageid(RealType shapeId, RealType spriteId)
+	{
+		if (!s_texUp || !s_regTex)
+			return 0;
+		const IntType sid = (IntType)spriteId;
+		if (sid <= 0)
+			return 0;
+		Sprite* spr = FindSprite(sid);
+		if (!spr || spr->frames.isEmpty())
+			return 0;
+		Sprite::Frame* fr = spr->frames[0];
+		uint64_t key = 0;
+		if (!fr->image.isNull())
+		{
+			// Standalone: own pixels, identity rect (the reg_shape path).
+			key = (uint64_t)(IntType)sid;
+			XrUploadQImage(fr->image, key);
+		}
+		else if (fr->pageLoc && fr->pageLoc->page)
+		{
+			// Paged: upload the PAGE, identity rect - the vbuffer UVs are
+			// already page-absolute.
+			key = (uint64_t)(size_t)fr->pageLoc->page;
+			XrPushPageIfCurrent(fr->pageLoc->page, key);
+		}
+		if (!key)
+			return 0;
+		if (s_regTex2)
+			s_regTex2((uint64_t)(IntType)shapeId, key, 0.0, 0.0, 1.0, 1.0);
+		else
+			s_regTex((uint64_t)(IntType)shapeId, key);
+		return 1;
+	}
+
 	// XR1FIX: register a TEXTURE id the way native's Shader::SubmitTexture
 	// resolves it. model_texture_map stores texture_create_square results;
 	// native binds such ids as RAW D3D SRV ids with identity UVs
