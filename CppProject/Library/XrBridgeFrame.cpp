@@ -1848,43 +1848,40 @@ namespace CppProject
 										rspr = it->second;
 									else
 									{
-										// S172e: the sheet-size auto-detection. The model
-										// skin sheets vary (64-1024+); a fixed surface
-										// crops/mis-scales them (the vbs' UVs = the
-										// ATLAS REGIONS of the TRUE sheet). Detect:
-										// draw 1:1 on a transparent 2048 canvas, save,
-										// scan the alpha>0 bounds = the footprint, then
-										// bake a footprint-sized sprite.
-										VarType big = surface_create(IntType(2048), IntType(2048));
-										surface_set_target(big);
-										draw_clear_alpha(c_black, 0.0);
-										draw_texture({ rspr, IntType(0), IntType(0) });
-										surface_reset_target();
-										StringType bigf = environment_get_variable("XR_BRIDGE") + "\\_mtexbig_" + string(rspr) + ".png";
-										surface_save((IntType)big, bigf);
-										surface_free(big);
-										QImage bigimg(bigf);
-										RealType sw = 0, sh = 0;
-										if (!bigimg.isNull())
+										// S183: bake the sprite at the NATIVE TEXTURE'S EXACT pixel dimensions. The shape vbuffers
+										// carry ABSOLUTE UVs normalized by the shape's texture_size (= the FULL texture object
+										// native binds: texture_create_square = the whole PNG), so the bound texture must have
+										// the SAME dimensions. The S172e alpha-footprint crop shrank the sprite whenever the PNG
+										// had transparent margins - the [0,1] UV space got compressed by (W/sw, H/sh) and every
+										// face sampled a scaled-up wrong region ("the whole image shows on the texture").
+										// Resolve the true dimensions from the D3D texture desc (the exe is D3D11;
+										// texture_width() resolves the SPRITE id space and is wrong for these raw
+										// texture_create ids). No crop, no scan.
+										RealType tw183 = 0, th183 = 0;
 										{
-											int mx = 0, my = 0;
-											for (int yy = 0; yy < bigimg.height(); yy++)
+											ID3D11ShaderResourceView* srv183 = Texture::d3dIdSRVMap.value((IntType)rspr, nullptr);
+											if (srv183)
 											{
-												const QRgb* row = (const QRgb*)bigimg.constScanLine(yy);
-												for (int xx = 0; xx < bigimg.width(); xx++)
+												ID3D11Resource* res183 = nullptr;
+												srv183->GetResource(&res183);
+												ID3D11Texture2D* tex2d183 = nullptr;
+												if (res183)
 												{
-													if (qAlpha(row[xx]) > 0)
-													{
-														if (xx > mx) mx = xx;
-														if (yy > my) my = yy;
-													}
+													res183->QueryInterface(IID_ID3D11Texture2D, (void**)&tex2d183);
+													res183->Release();
+												}
+												if (tex2d183)
+												{
+													D3D11_TEXTURE2D_DESC desc183;
+													tex2d183->GetDesc(&desc183);
+													tw183 = (RealType)desc183.Width;
+													th183 = (RealType)desc183.Height;
+													tex2d183->Release();
 												}
 											}
-											sw = (RealType)(mx + 1);
-											sh = (RealType)(my + 1);
 										}
-										if (sw < RealType(1) || sh < RealType(1)) { sw = RealType(256); sh = RealType(256); }
-										VarType surf = surface_create((IntType)sw, (IntType)sh);
+										if (tw183 < RealType(1) || th183 < RealType(1)) { tw183 = RealType(256); th183 = RealType(256); }
+										VarType surf = surface_create((IntType)tw183, (IntType)th183);
 										surface_set_target(surf);
 										draw_clear_alpha(c_black, 0.0);
 										draw_texture({ rspr, IntType(0), IntType(0) });
@@ -2060,3 +2057,5 @@ namespace CppProject
 		}
 	}
 }
+
+
