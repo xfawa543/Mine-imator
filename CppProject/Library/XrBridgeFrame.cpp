@@ -1840,69 +1840,22 @@ namespace CppProject
 								// (its reg_texture bails on every raw texture id);
 								// the exe's d3dIdSRVMap contains-check was the wrong
 								// detector (a different map from the dll's bail).
-								if (true)
+								if (rspr > IntType(0))
 								{
-									static std::map<IntType, IntType> sTexSpriteCache;
-									auto it = sTexSpriteCache.find((IntType)rspr);
-									if (it != sTexSpriteCache.end())
-										rspr = it->second;
-									else
-									{
-										// S183: bake the sprite at the NATIVE TEXTURE'S EXACT pixel dimensions. The shape vbuffers
-										// carry ABSOLUTE UVs normalized by the shape's texture_size (= the FULL texture object
-										// native binds: texture_create_square = the whole PNG), so the bound texture must have
-										// the SAME dimensions. The S172e alpha-footprint crop shrank the sprite whenever the PNG
-										// had transparent margins - the [0,1] UV space got compressed by (W/sw, H/sh) and every
-										// face sampled a scaled-up wrong region ("the whole image shows on the texture").
-										// Resolve the true dimensions from the D3D texture desc (the exe is D3D11;
-										// texture_width() resolves the SPRITE id space and is wrong for these raw
-										// texture_create ids). No crop, no scan.
-										RealType tw183 = 0, th183 = 0;
-										{
-											ID3D11ShaderResourceView* srv183 = Texture::d3dIdSRVMap.value((IntType)rspr, nullptr);
-											if (srv183)
-											{
-												ID3D11Resource* res183 = nullptr;
-												srv183->GetResource(&res183);
-												ID3D11Texture2D* tex2d183 = nullptr;
-												if (res183)
-												{
-													res183->QueryInterface(IID_ID3D11Texture2D, (void**)&tex2d183);
-													res183->Release();
-												}
-												if (tex2d183)
-												{
-													D3D11_TEXTURE2D_DESC desc183;
-													tex2d183->GetDesc(&desc183);
-													tw183 = (RealType)desc183.Width;
-													th183 = (RealType)desc183.Height;
-													tex2d183->Release();
-												}
-											}
-										}
-										if (tw183 < RealType(1) || th183 < RealType(1)) { tw183 = RealType(256); th183 = RealType(256); }
-										VarType surf = surface_create((IntType)tw183, (IntType)th183);
-										surface_set_target(surf);
-										draw_clear_alpha(c_black, 0.0);
-										draw_texture({ rspr, IntType(0), IntType(0) });
-										surface_reset_target();
-										StringType tmpf = environment_get_variable("XR_BRIDGE") + "\\_mtex_" + string(rspr) + ".png";
-										surface_save((IntType)surf, tmpf);
-										surface_free(surf);
-										VarType spr = sprite_add(tmpf, IntType(0), false, false, IntType(0), IntType(0));
-										if (spr > IntType(0))
-										{
-											sTexSpriteCache[(IntType)rspr] = (IntType)spr;
-											rspr = spr;
-										}
-									}
+									// S183b: register the RAW model texture through the loader's D3D staging
+									// readback (lib_xr_bridge_reg_texture). The S183 surface bake drew the raw
+									// id through draw_texture -> render_set_texture, whose sprite/asset
+									// resolution missed for these texture_create ids and INHERITED the
+									// previously-bound stage-0 texture (the guitar item's, from
+									// render_update_item) - every bake came out as the guitar image
+									// (bake150484 ~= bake21651, grid diff 1.6; the true 64x64 skin diff 53.8).
+									// The staging readback copies the texture OBJECT's true pixels (the
+									// converted 64-layout skin, static since res_load) - no draw state, no
+									// aliasing - and registers identity rect, so the 64-layout vbuffer UVs
+									// stay verbatim. (The S172c note "reg_texture bails on every raw texture
+									// id" predates the D3D staging readback that reg_texture now carries.)
+									lib_xr_bridge_reg_texture(-(rtl * IntType(8388608) + shapeH), rspr);
 								}
-								// S172d: reg_SHAPE, not reg_texture. The dll = GL: it
-								// can never resolve a D3D SRV id (the reg_texture
-								// path = id-only, no pixels = the permanent bail);
-								// reg_shape uploads the sprite's PIXELS (the proven
-								// S56/S163 path) and registers with the uvRect.
-								lib_xr_bridge_reg_shape(-(rtl * IntType(8388608) + shapeH), rspr);
 							}
 							// S4c DIAG: per-shape vbuffer state (DLL-side, frame 900).
 							RealType dvb = -IntType(1);
@@ -2057,5 +2010,6 @@ namespace CppProject
 		}
 	}
 }
+
 
 
